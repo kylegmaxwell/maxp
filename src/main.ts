@@ -13,7 +13,7 @@ import { Curve3DView } from './views/curve3dView';
 import { GridView } from './views/gridView';
 import { LevelView } from './views/levelView';
 import { ParticleView } from './views/particleView';
-import { PathView, pixelToComplex } from './views/pathView';
+import { LineTraceView, PathView, pixelToComplex } from './views/pathView';
 import type { Renderable } from './views/renderable';
 
 // Values controlled by the GUI
@@ -30,15 +30,27 @@ const baseCtx = baseCanvas.getContext('2d')!;
 
 let renderer: Renderable;
 let tracePoint: [number, number] | null = null;
-let trace: PathView | LevelView | null = null;
+let traceEnd: [number, number] | null = null;
+let trace: PathView | LineTraceView | LevelView | null = null;
 
 function isLineMode(mode: Mode): boolean {
   return mode === 'linebrot' || mode === 'vectorbrot';
 }
 
-function createTrace(width: number, height: number): PathView | LevelView | null {
+function createTrace(width: number, height: number): PathView | LineTraceView | LevelView | null {
   if (isLineMode(params.mode)) {
-    return tracePoint ? new PathView(tracePoint[0], tracePoint[1], width, height, params.iter) : null;
+    if (!tracePoint) return null;
+    const end = traceEnd ?? tracePoint;
+    return new LineTraceView(
+      tracePoint[0],
+      tracePoint[1],
+      end[0],
+      end[1],
+      width,
+      height,
+      params.iter,
+      params.traces,
+    );
   }
   const steps = params.mode === 'partibrot' ? 10 : 1;
   if (tracePoint) {
@@ -173,10 +185,15 @@ const wireframeController = gui.add(params, 'wireframe').onChange(composeFrame);
 const iterController = gui.add(params, 'iter', 1, MAX_ITER, 1).onFinishChange(rebuild);
 const levelController = gui.add(params, 'level', 0, MAX_ITER/10, 1).onChange((n: number) => {
   tracePoint = null;
+  traceEnd = null;
   trace = !isLineMode(params.mode) && n > 0 ? createTrace(canvas.width, canvas.height) : null;
   composeFrame();
 });
 gui.add(params, 'res', 0.5, 4, 0.5).onChange(() => {
+  trace = createTrace(canvas.width, canvas.height);
+  composeFrame();
+});
+gui.add(params, 'traces', 1, 50, 1).onChange(() => {
   trace = createTrace(canvas.width, canvas.height);
   composeFrame();
 });
@@ -197,6 +214,7 @@ gui.add(
   {
     clearTrace: () => {
       tracePoint = null;
+      traceEnd = null;
       trace = null;
       params.level = 0;
       levelController.updateDisplay();
@@ -218,8 +236,7 @@ gui.add(
 
 let dragging = false;
 
-function updateTrace(e: PointerEvent): void {
-  tracePoint = pixelToComplex(e.offsetX, e.offsetY, canvas.width, canvas.height);
+function applyTrace(): void {
   trace = createTrace(canvas.width, canvas.height);
   if (trace instanceof LevelView) {
     params.level = Math.round(trace.level);
@@ -232,12 +249,21 @@ canvas.addEventListener('pointerdown', (e: PointerEvent) => {
   if (e.button !== 0) return;
   dragging = true;
   canvas.setPointerCapture(e.pointerId);
-  updateTrace(e);
+  const pt = pixelToComplex(e.offsetX, e.offsetY, canvas.width, canvas.height);
+  tracePoint = pt;
+  traceEnd = isLineMode(params.mode) ? pt : null;
+  applyTrace();
 });
 
 canvas.addEventListener('pointermove', (e: PointerEvent) => {
   if (!dragging) return;
-  updateTrace(e);
+  const pt = pixelToComplex(e.offsetX, e.offsetY, canvas.width, canvas.height);
+  if (isLineMode(params.mode)) {
+    traceEnd = pt;
+  } else {
+    tracePoint = pt;
+  }
+  applyTrace();
 });
 
 canvas.addEventListener('pointerup', () => {
@@ -252,6 +278,7 @@ canvas.addEventListener('contextmenu', (e: MouseEvent) => {
   e.preventDefault();
   if (!trace) return;
   tracePoint = null;
+  traceEnd = null;
   trace = null;
   params.level = 0;
   levelController.updateDisplay();

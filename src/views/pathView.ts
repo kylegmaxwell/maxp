@@ -115,3 +115,77 @@ export class PathView implements Renderable {
     ctx.restore();
   }
 }
+
+/**
+ * Sample `count` evenly spaced points along the segment from `start` to `end` (inclusive).
+ * Returns a single point when `count <= 1` or the endpoints coincide.
+ */
+export function sampleLinePoints(
+  start: [number, number],
+  end: [number, number],
+  count: number,
+): Array<[number, number]> {
+  const n = Math.floor(count);
+  if (n <= 1 || (start[0] === end[0] && start[1] === end[1])) {
+    return [[start[0], start[1]]];
+  }
+  const pts: Array<[number, number]> = [];
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1);
+    pts.push([start[0] + (end[0] - start[0]) * t, start[1] + (end[1] - start[1]) * t]);
+  }
+  return pts;
+}
+
+/**
+ * Overlay view that samples `traces` evenly spaced orbit paths along a line segment
+ * from `(startRe, startIm)` to `(endRe, endIm)`.
+ */
+export class LineTraceView implements Renderable {
+  private readonly paths: PathView[];
+  private readonly hasSpan: boolean;
+  private readonly w4: number;
+  private readonly h4: number;
+  private readonly w2: number;
+  private readonly h2: number;
+
+  constructor(
+    public readonly startRe: number,
+    public readonly startIm: number,
+    public readonly endRe: number,
+    public readonly endIm: number,
+    public width: number,
+    public height: number,
+    public iter: number,
+    public readonly traces: number,
+  ) {
+    this.w4 = (width - 1) / 4;
+    this.h4 = (height - 1) / 4;
+    this.w2 = width / 2;
+    this.h2 = height / 2;
+    this.hasSpan = startRe !== endRe || startIm !== endIm;
+
+    const samples = sampleLinePoints([startRe, startIm], [endRe, endIm], traces);
+    this.paths = samples.map(([re, im]) => new PathView(re, im, width, height, iter));
+  }
+
+  /** Implements `Renderable.render`. */
+  render(ctx: CanvasRenderingContext2D): void {
+    if (this.hasSpan) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(this.startRe * this.w4 + this.w2, this.startIm * this.h4 + this.h2);
+      ctx.lineTo(this.endRe * this.w4 + this.w2, this.endIm * this.h4 + this.h2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    for (const path of this.paths) {
+      path.iter = this.iter;
+      path.render(ctx);
+    }
+  }
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PathView, pixelToComplex } from './pathView';
+import { LineTraceView, PathView, pixelToComplex, sampleLinePoints } from './pathView';
 
 interface RecordedBezier {
   x0: number;
@@ -23,6 +23,7 @@ function makeMockCtx() {
     fillStyle: '',
     save: () => {},
     restore: () => {},
+    setLineDash: () => {},
     beginPath: () => {},
     stroke: () => {},
     fill: () => {},
@@ -85,5 +86,32 @@ describe('PathView', () => {
     expect(m.y0).toBeCloseTo(d.y0);
     const cross = (m.cp1x - m.x0) * (d.cp1y - d.y0) - (m.cp1y - m.y0) * (d.cp1x - d.x0);
     expect(cross).toBeCloseTo(0);
+  });
+});
+
+describe('sampleLinePoints', () => {
+  it('returns a single point when count <= 1 or endpoints match', () => {
+    expect(sampleLinePoints([0, 0], [1, 1], 1)).toEqual([[0, 0]]);
+    expect(sampleLinePoints([0.25, -0.5], [0.25, -0.5], 10)).toEqual([[0.25, -0.5]]);
+  });
+
+  it('samples N evenly spaced points from start to end inclusive', () => {
+    const pts = sampleLinePoints([0, 0], [1, -2], 5);
+    expect(pts).toHaveLength(5);
+    expect(pts[0]).toEqual([0, 0]);
+    expect(pts[2]).toEqual([0.5, -1]);
+    expect(pts[4]).toEqual([1, -2]);
+  });
+});
+
+describe('LineTraceView', () => {
+  it('renders the guide line and N sampled traces', () => {
+    const view = new LineTraceView(-0.5, 0, 0.5, 0.5, 201, 201, 20, 10);
+    const mock = makeMockCtx();
+    view.render(mock.ctx);
+
+    // 1 guide line + 10 traces (each with at least 1 bezier or line segment)
+    expect(mock.lines.length).toBeGreaterThanOrEqual(1);
+    expect(mock.beziers.length + mock.lines.length).toBeGreaterThanOrEqual(11);
   });
 });

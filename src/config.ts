@@ -14,6 +14,7 @@ export interface AppParams {
   iter: number;
   level: number;
   res: number;
+  traces: number;
   fps: number;
   play: boolean;
 }
@@ -26,6 +27,7 @@ export const DEFAULT_PARAMS: AppParams = {
   iter: 90,
   level: 15,
   res: 1,
+  traces: 10,
   fps: 10,
   play: false,
 };
