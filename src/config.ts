@@ -1,7 +1,7 @@
 export const MODES = ['mandelbrot', 'buddhabrot', 'partibrot', 'linebrot', 'vectorbrot'] as const;
 export type Mode = (typeof MODES)[number];
 
-export const VIEW3D_MODES = ['curves', 'bands', 'mesh'] as const;
+export const VIEW3D_MODES = ['curves', 'bands', 'revolve', 'mesh'] as const;
 export type View3DMode = (typeof VIEW3D_MODES)[number];
 
 /** Playback stops when the iteration count reaches this. */
@@ -11,6 +11,8 @@ export interface AppParams {
   mode: Mode;
   view3d: View3DMode;
   wireframe: boolean;
+  frontFace: boolean;
+  peel: number;
   iter: number;
   level: number;
   res: number;
@@ -24,6 +26,8 @@ export const DEFAULT_PARAMS: AppParams = {
   mode: 'mandelbrot',
   view3d: 'mesh',
   wireframe: false,
+  frontFace: false,
+  peel: 0,
   iter: 90,
   level: 15,
   res: 1,

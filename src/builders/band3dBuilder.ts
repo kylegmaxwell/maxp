@@ -72,7 +72,37 @@ export function buildContourBandsGeometry(
 export const band3dBuilder: Printable3D = {
   buildObjects(entries, wireframe) {
     if (entries.length === 0) return [];
-    return [createPrintMesh(buildContourBandsGeometry(entries), wireframe)];
+    const levelIslands = extractCleanLevelIslands(entries, MM_PER_UNIT, CENTER_RE);
+    const palette = [...new Set(PRINT_PREVIEW_PALETTE)];
+    const visibleLayers: Array<{ islands: typeof levelIslands[number]; rgb: [number, number, number] }> = [];
+
+    for (let i = entries.length - 1; i >= 0; i--) {
+      const layerIndex = entries.length - 1 - i;
+      if (layerIndex === 2) continue;
+      const islands = levelIslands[i];
+      if (islands.length === 0) continue;
+      const c = new Color(palette[visibleLayers.length % palette.length]);
+      visibleLayers.push({ islands, rgb: [c.r, c.g, c.b] });
+    }
+
+    const total = visibleLayers.length;
+    return visibleLayers.map((layer, idx) => {
+      const positions: number[] = [];
+      const colors: number[] = [];
+      for (const pts of layer.islands) {
+        const ccwInner = ShapeUtils.isClockWise(pts) ? [...pts].reverse() : pts;
+        const outer = expandContourOutward(ccwInner, DEFAULT_BAND_THICKNESS_MM);
+        const ccwOuter = ShapeUtils.isClockWise(outer) ? [...outer].reverse() : outer;
+        if (ccwOuter.length < 3 || ccwInner.length < 3) continue;
+        addCap(positions, colors, ccwOuter, [ccwInner], DEFAULT_LAYER_HEIGHT, layer.rgb, true);
+        addCap(positions, colors, ccwOuter, [ccwInner], 0, layer.rgb, false);
+        addWall(positions, colors, ccwOuter, DEFAULT_LAYER_HEIGHT, 0, layer.rgb, false);
+        addWall(positions, colors, ccwInner, DEFAULT_LAYER_HEIGHT, 0, layer.rgb, true);
+      }
+      const mesh = createPrintMesh(buildColoredGeometry(positions, colors), wireframe);
+      mesh.userData.peelOrder = total - 1 - idx;
+      return mesh;
+    });
   },
   buildSTLGeometry(entries) {
     if (entries.length === 0) return null;

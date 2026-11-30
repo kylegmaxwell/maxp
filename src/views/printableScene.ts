@@ -51,7 +51,10 @@ export function buildColoredGeometry(positions: number[], colors: number[]): Buf
 }
 
 /** Create the standard matte-filament `MeshPhysicalMaterial` for 3D-printed previews. */
-export function createPrintMeshMaterial(wireframe = false): MeshPhysicalMaterial {
+export function createPrintMeshMaterial(
+  wireframe = false,
+  flatShading = true,
+): MeshPhysicalMaterial {
   return new MeshPhysicalMaterial({
     color: 0xffffff,
     roughness: 0.78,
@@ -60,13 +63,17 @@ export function createPrintMeshMaterial(wireframe = false): MeshPhysicalMaterial
     vertexColors: true,
     wireframe,
     side: DoubleSide,
-    flatShading: true,
+    flatShading,
   });
 }
 
 /** Wrap a vertex-colored `BufferGeometry` in a shadow-casting/receiving `Mesh`. */
-export function createPrintMesh(geometry: BufferGeometry, wireframe = false): Mesh {
-  const mesh = new Mesh(geometry, createPrintMeshMaterial(wireframe));
+export function createPrintMesh(
+  geometry: BufferGeometry,
+  wireframe = false,
+  flatShading = true,
+): Mesh {
+  const mesh = new Mesh(geometry, createPrintMeshMaterial(wireframe, flatShading));
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   return mesh;
@@ -183,6 +190,7 @@ export class PrintableScene {
   readonly controls: OrbitControls;
   readonly contentGroup: Group;
   private contentKey: string | null = null;
+  private peel = 0;
 
   constructor(readonly canvas: HTMLCanvasElement) {
     this.scene = new Scene();
@@ -259,7 +267,35 @@ export class PrintableScene {
     this.contentKey = key;
     this.clearContent();
     for (const obj of build()) {
+      const order = obj.userData.peelOrder;
+      if (typeof order === 'number') {
+        obj.visible = order >= this.peel;
+      }
       this.contentGroup.add(obj);
+    }
+    this.render();
+  }
+
+  /** Highest `peelOrder` among cached objects (0 when empty or single layer) so the innermost layer stays visible. */
+  getMaxPeel(): number {
+    let maxOrder = 0;
+    for (const obj of this.contentGroup.children) {
+      const order = obj.userData.peelOrder;
+      if (typeof order === 'number' && order > maxOrder) {
+        maxOrder = order;
+      }
+    }
+    return maxOrder;
+  }
+
+  /** Show/hide cached layers by `userData.peelOrder >= peel` without rebuilding geometry. */
+  setPeel(peel: number): void {
+    this.peel = peel;
+    for (const obj of this.contentGroup.children) {
+      const order = obj.userData.peelOrder;
+      if (typeof order === 'number') {
+        obj.visible = order >= peel;
+      }
     }
     this.render();
   }

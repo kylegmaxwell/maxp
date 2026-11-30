@@ -14,6 +14,7 @@ import { downloadGeometrySTL } from './utils/stl';
 import { band3dBuilder } from './builders/band3dBuilder';
 import { curves3dBuilder, mesh3dBuilder } from './builders/curve3dBuilder';
 import { buildLevelStack, type Printable3D } from './builders/levelStack';
+import { revolve3dBuilder } from './builders/revolve3dBuilder';
 import { GridView } from './views/gridView';
 import { LevelView } from './views/levelView';
 import { ParticleView } from './views/particleView';
@@ -32,6 +33,7 @@ const printableScene = new PrintableScene(canvas3d);
 const BUILDERS_3D: Record<View3DMode, Printable3D> = {
   curves: curves3dBuilder,
   bands: band3dBuilder,
+  revolve: revolve3dBuilder,
   mesh: mesh3dBuilder,
 };
 // Offscreen buffer holding the latest base fractal render so dragging the trace
@@ -105,11 +107,21 @@ function composeFrame(): void {
   }
   const activeLevel = trace instanceof LevelView ? trace.level : params.level;
   const effectiveIter = trace instanceof LevelView ? trace.effectiveIter : params.iter;
-  const contentKey = `${params.view3d}:${activeLevel}:${effectiveIter}:${params.res}`;
+  const contentKey = `${params.view3d}:${activeLevel}:${effectiveIter}:${params.res}:${params.frontFace}`;
   printableScene.setContent(contentKey, () => {
     const entries = buildLevelStack(activeLevel, effectiveIter, params.res);
+    if (params.view3d === 'revolve') {
+      return revolve3dBuilder.buildObjects(entries, params.wireframe, params.frontFace);
+    }
     return BUILDERS_3D[params.view3d].buildObjects(entries, params.wireframe);
   });
+  const maxPeel = printableScene.getMaxPeel();
+  peelController.max(maxPeel);
+  if (params.peel > maxPeel) {
+    params.peel = maxPeel;
+    peelController.updateDisplay();
+    printableScene.setPeel(params.peel);
+  }
 }
 
 function renderFrame(): void {
@@ -193,14 +205,13 @@ gui.domElement.style.left = '50%';
 gui.domElement.style.right = 'auto';
 gui.domElement.style.transform = 'translateX(-50%)';
 gui.close();
-gui.add(params, 'mode', [...MODES]).onChange(rebuild);
-gui.add(params, 'view3d', [...VIEW3D_MODES]).onChange(composeFrame);
-const wireframeController = gui
-  .add(params, 'wireframe')
-  .onChange((on: boolean) => printableScene.setWireframe(on));
+gui.add(params, 'mode', [...MODES]).onChange(() => {
+  syncGuiVisibility();
+  rebuild();
+});
 // Setting the iteration directly re-simulates from the start at that value
 const iterController = gui.add(params, 'iter', 1, MAX_ITER, 1).onFinishChange(rebuild);
-const levelController = gui.add(params, 'level', 0, MAX_ITER/10, 1).onChange((n: number) => {
+const levelController = gui.add(params, 'level', 0, MAX_ITER / 10, 1).onChange((n: number) => {
   tracePoint = null;
   traceEnd = null;
   trace = !isLineMode(params.mode) && n > 0 ? createTrace(canvas.width, canvas.height) : null;
@@ -210,23 +221,10 @@ gui.add(params, 'res', 0.5, 4, 0.5).onChange(() => {
   trace = createTrace(canvas.width, canvas.height);
   composeFrame();
 });
-gui.add(params, 'traces', 1, 50, 1).onChange(() => {
+const tracesController = gui.add(params, 'traces', 1, 50, 1).onChange(() => {
   trace = createTrace(canvas.width, canvas.height);
   composeFrame();
 });
-const playController = gui
-  .add(params, 'play')
-  .onChange((on: boolean) => (on ? play() : pause()));
-gui.add(
-  {
-    step: () => {
-      pause();
-      stepIter();
-    },
-  },
-  'step',
-);
-gui.add(params, 'fps', 1, 60, 1);
 gui.add(
   {
     clearTrace: () => {
@@ -240,13 +238,31 @@ gui.add(
   },
   'clearTrace',
 );
-gui.add(
+
+const folder3d = gui.addFolder('3D');
+folder3d.add(params, 'view3d', [...VIEW3D_MODES]).onChange(() => {
+  syncGuiVisibility();
+  composeFrame();
+});
+const wireframeController = folder3d
+  .add(params, 'wireframe')
+  .onChange((on: boolean) => printableScene.setWireframe(on));
+const frontFaceController = folder3d.add(params, 'frontFace').onChange(composeFrame);
+const peelController = folder3d
+  .add(params, 'peel', 0, 2, 1)
+  .onChange((n: number) => printableScene.setPeel(n));
+const exportSTLController = folder3d.add(
   {
     exportSTL: () => {
       const activeLevel = trace instanceof LevelView ? trace.level : params.level;
       const effectiveIter = trace instanceof LevelView ? trace.effectiveIter : params.iter;
       const entries = buildLevelStack(activeLevel, effectiveIter, params.res);
-      const stl = BUILDERS_3D[params.view3d].buildSTLGeometry?.(entries);
+      const stl =
+        params.view3d === 'revolve'
+          ? revolve3dBuilder.buildSTLGeometry?.(entries, params.frontFace, params.peel)
+          : BUILDERS_3D[params.view3d].buildSTLGeometry?.(
+              params.peel > 0 ? entries.slice(params.peel) : entries,
+            );
       if (!stl) return;
       downloadGeometrySTL(
         stl.geometry,
@@ -258,6 +274,35 @@ gui.add(
   },
   'exportSTL',
 );
+
+const playbackFolder = gui.addFolder('Playback').close();
+const playController = playbackFolder
+  .add(params, 'play')
+  .onChange((on: boolean) => (on ? play() : pause()));
+playbackFolder.add(
+  {
+    step: () => {
+      pause();
+      stepIter();
+    },
+  },
+  'step',
+);
+playbackFolder.add(params, 'fps', 1, 60, 1);
+
+function syncGuiVisibility(): void {
+  const lineMode = isLineMode(params.mode);
+  levelController.show(!lineMode);
+  tracesController.show(lineMode);
+
+  const hasMesh = Boolean(BUILDERS_3D[params.view3d].buildSTLGeometry);
+  wireframeController.show(hasMesh);
+  frontFaceController.show(params.view3d === 'revolve');
+  exportSTLController.show(hasMesh);
+  peelController.show(params.view3d !== 'mesh');
+}
+
+syncGuiVisibility();
 
 let dragging = false;
 

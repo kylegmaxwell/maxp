@@ -191,9 +191,9 @@ export const curves3dBuilder: Printable3D = {
         opacity: isTop ? 1.0 : 0.75,
       });
 
-      objects.push(
-        contour.closed ? new LineLoop(geometry, material) : new Line(geometry, material),
-      );
+      const line = contour.closed ? new LineLoop(geometry, material) : new Line(geometry, material);
+      line.userData.peelOrder = i;
+      objects.push(line);
     }
 
     return objects;

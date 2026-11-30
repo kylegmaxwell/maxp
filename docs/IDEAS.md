@@ -6,3 +6,4 @@
 - Print-in-place gyro / fidget nested rotating levels (clearance gaps, tapered/captive rings)
 - Hanging wall art & other wall hangers (reusing the geometry code for non-Mandelbrot shapes)
 - Performance: Web Workers for off-thread meshing/contours, WebGPU for fractal/particle compute
+- Interior detail from skeleton or innter traces
