@@ -7,9 +7,9 @@ import {
   createReferenceAxes,
   geometryToBinarySTL,
   levelToDepth,
-} from './curve3dView';
+} from './curve3dBuilder';
 
-describe('curve3dView', () => {
+describe('curve3dBuilder', () => {
   it('maps levels 1:1 up to 5 and 10:1 above 5', () => {
     expect(levelToDepth(2)).toBe(2);
     expect(levelToDepth(5)).toBe(5);

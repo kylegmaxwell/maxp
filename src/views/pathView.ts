@@ -1,6 +1,6 @@
 import { Vector2 } from 'three';
 import { traceOrbit } from '../algorithms/orbit';
-import { catmullRomSegment, easeInOutQuad, splitBezier } from '../math/curves';
+import { catmullRomSegment, easeInOutQuad, splitBezier } from '../utils/curves';
 import type { Renderable } from './renderable';
 
 /** Convert a canvas pixel `(px, py)` to complex plane coordinates in `[-2, 2]`. */

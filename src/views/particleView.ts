@@ -6,7 +6,7 @@ import {
   easeInOutQuad,
   splitBezier,
   type CubicBezier,
-} from '../math/curves';
+} from '../utils/curves';
 import { drawPixels, type Renderable } from './renderable';
 
 export type ParticleStyle = 'dots' | 'trails' | 'vectors';

@@ -1,7 +1,7 @@
 export const MODES = ['mandelbrot', 'buddhabrot', 'partibrot', 'linebrot', 'vectorbrot'] as const;
 export type Mode = (typeof MODES)[number];
 
-export const VIEW3D_MODES = ['curves', 'mesh'] as const;
+export const VIEW3D_MODES = ['curves', 'bands', 'mesh'] as const;
 export type View3DMode = (typeof VIEW3D_MODES)[number];
 
 /** Playback stops when the iteration count reaches this. */

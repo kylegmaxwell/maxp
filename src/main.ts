@@ -8,12 +8,17 @@ import {
   VIEW3D_MODES,
   type AppParams,
   type Mode,
+  type View3DMode,
 } from './config';
-import { Curve3DView } from './views/curve3dView';
+import { downloadGeometrySTL } from './utils/stl';
+import { band3dBuilder } from './builders/band3dBuilder';
+import { curves3dBuilder, mesh3dBuilder } from './builders/curve3dBuilder';
+import { buildLevelStack, type Printable3D } from './builders/levelStack';
 import { GridView } from './views/gridView';
 import { LevelView } from './views/levelView';
 import { ParticleView } from './views/particleView';
 import { LineTraceView, PathView, pixelToComplex } from './views/pathView';
+import { PrintableScene } from './views/printableScene';
 import type { Renderable } from './views/renderable';
 
 // Values controlled by the GUI
@@ -22,7 +27,13 @@ const params: AppParams = { ...DEFAULT_PARAMS };
 const canvas = document.getElementById('canvas') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d')!;
 const canvas3d = document.getElementById('canvas3d') as HTMLCanvasElement;
-const curve3dView = new Curve3DView(canvas3d);
+const printableScene = new PrintableScene(canvas3d);
+
+const BUILDERS_3D: Record<View3DMode, Printable3D> = {
+  curves: curves3dBuilder,
+  bands: band3dBuilder,
+  mesh: mesh3dBuilder,
+};
 // Offscreen buffer holding the latest base fractal render so dragging the trace
 // overlay composites at 60fps without re-running the underlying simulation.
 const baseCanvas = document.createElement('canvas');
@@ -94,7 +105,11 @@ function composeFrame(): void {
   }
   const activeLevel = trace instanceof LevelView ? trace.level : params.level;
   const effectiveIter = trace instanceof LevelView ? trace.effectiveIter : params.iter;
-  curve3dView.update(activeLevel, effectiveIter, params.res, params.view3d, params.wireframe);
+  const contentKey = `${params.view3d}:${activeLevel}:${effectiveIter}:${params.res}`;
+  printableScene.setContent(contentKey, () => {
+    const entries = buildLevelStack(activeLevel, effectiveIter, params.res);
+    return BUILDERS_3D[params.view3d].buildObjects(entries, params.wireframe);
+  });
 }
 
 function renderFrame(): void {
@@ -117,7 +132,7 @@ function rebuild(): void {
   canvas.height = size;
   baseCanvas.width = size;
   baseCanvas.height = size;
-  curve3dView.setSize(width3d, height3d);
+  printableScene.setSize(width3d, height3d);
 
   // Linebrot fades what is already on the canvas, so give it a black backdrop
   baseCtx.fillStyle = '#000';
@@ -180,7 +195,9 @@ gui.domElement.style.transform = 'translateX(-50%)';
 gui.close();
 gui.add(params, 'mode', [...MODES]).onChange(rebuild);
 gui.add(params, 'view3d', [...VIEW3D_MODES]).onChange(composeFrame);
-const wireframeController = gui.add(params, 'wireframe').onChange(composeFrame);
+const wireframeController = gui
+  .add(params, 'wireframe')
+  .onChange((on: boolean) => printableScene.setWireframe(on));
 // Setting the iteration directly re-simulates from the start at that value
 const iterController = gui.add(params, 'iter', 1, MAX_ITER, 1).onFinishChange(rebuild);
 const levelController = gui.add(params, 'level', 0, MAX_ITER/10, 1).onChange((n: number) => {
@@ -228,7 +245,15 @@ gui.add(
     exportSTL: () => {
       const activeLevel = trace instanceof LevelView ? trace.level : params.level;
       const effectiveIter = trace instanceof LevelView ? trace.effectiveIter : params.iter;
-      curve3dView.exportSTL(activeLevel, effectiveIter, params.res);
+      const entries = buildLevelStack(activeLevel, effectiveIter, params.res);
+      const stl = BUILDERS_3D[params.view3d].buildSTLGeometry?.(entries);
+      if (!stl) return;
+      downloadGeometrySTL(
+        stl.geometry,
+        `${stl.filenamePrefix}-L${Math.round(activeLevel)}.stl`,
+        stl.header,
+      );
+      stl.geometry.dispose();
     },
   },
   'exportSTL',
