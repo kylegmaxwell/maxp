@@ -12,9 +12,9 @@ export interface LidParams {
 
 /** Hardcoded parametric lid constants in mm. */
 export const LID_WALL_THICKNESS_MM = 2.4;
-export const LID_TOP_THICKNESS_MM = 10.0;
+export const LID_TOP_THICKNESS_MM = 4.0;
 export const LID_CARVE_DEPTH_MM = 2.0;
-export const LID_DETAIL_DEPTH_MM = 0.8;
+export const LID_DETAIL_DEPTH_MM = 0.0;
 export const LID_BLACK_SWAP_OFFSET_MM = 1.8;
 export const LID_MOTIF_SCALE = 0.72;
 export const LID_SEGMENTS = 96;
@@ -58,6 +58,11 @@ export const CAT_SILHOUETTE_SVG = [
   'C 21 73 23 62 27 55',
   'C 18 49 15 39 18 32',
   'C 16 26 15 18 18 10 Z',
+  // Short outward whiskers (unioned via Positive/nonzero fill rule)
+  'M 11 40 L 20 41.5 L 20 43 L 11 41.5 Z',
+  'M 11 45.5 L 20 44.5 L 20 46 L 11 47 Z',
+  'M 72 41.5 L 81 40 L 81 41.5 L 72 43 Z',
+  'M 72 44.5 L 81 45.5 L 81 47 L 72 46 Z',
 ].join(' ');
 
 /**
@@ -72,15 +77,9 @@ export const CAT_DETAILS_SVG = [
   // Right eye (center x = 55.5, with cutout highlight dot)
   'M 51.5 41 C 51.5 36 59.5 36 59.5 41 C 59.5 46 51.5 46 51.5 41 Z',
   'M 56 39.5 C 56 38.3 58 38.3 58 39.5 C 58 40.7 56 40.7 56 39.5 Z',
-  // Cute ':3' nose & mouth (centered at x = 46)
+  // Cute ':3' nose & mouth (centered at x = 46, ~1 mm thick stroke for 0.4 mm nozzle)
   'M 44.5 43 L 47.5 43 L 46 45 Z',
-  'M 41 46 C 42 48.5 45 48.5 46 46 C 47 48.5 50 48.5 51 46 L 50 45.2 C 49 47 47 47 46 45.2 C 45 47 43 47 42 45.2 Z',
-  // Left whiskers
-  'M 11 40 L 21 41.5 L 21 43 L 11 41.5 Z',
-  'M 11 45.5 L 21 44.5 L 21 46 L 11 47 Z',
-  // Right whiskers
-  'M 71 41.5 L 81 40 L 81 41.5 L 71 43 Z',
-  'M 71 44.5 L 81 45.5 L 81 47 L 71 46 Z',
+  'M 40.5 45.8 C 41.5 49.5 45 49.5 46 46.8 C 47 49.5 50.5 49.5 51.5 45.8 L 50.2 44.8 C 49.2 47.4 47.2 47.4 46.2 45.0 L 45.8 45.0 C 44.8 47.4 42.8 47.4 41.8 44.8 Z',
 ].join(' ');
 
 /**
@@ -113,7 +112,7 @@ function buildCatLidManifold(wasm: ManifoldToplevel, params: LidParams): Manifol
   const disposables: Array<{ delete(): void }> = [outerBody, innerCavity];
 
   if (catRings.length > 0) {
-    const catCross = new CrossSection(catRings, 'EvenOdd');
+    const catCross = new CrossSection(catRings, 'NonZero');
     const catCarve = catCross
       .extrude(LID_CARVE_DEPTH_MM + 0.05)
       .translate([0, 0, totalH - LID_CARVE_DEPTH_MM]);
@@ -182,7 +181,7 @@ export function drawLidPreview2D(
   ctx.scale(motifScalePx, motifScalePx);
 
   ctx.fillStyle = '#1c1e22';
-  ctx.fill(new Path2D(CAT_SILHOUETTE_SVG), 'evenodd');
+  ctx.fill(new Path2D(CAT_SILHOUETTE_SVG), 'nonzero');
 
   ctx.fillStyle = '#22c55e';
   ctx.fill(new Path2D(CAT_DETAILS_SVG), 'evenodd');

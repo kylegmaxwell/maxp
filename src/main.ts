@@ -5,7 +5,6 @@ import {
   DEFAULT_PARAMS,
   MAX_ITER,
   MODES,
-  VIEW3D_MODES,
   type AppParams,
   type Mode,
 } from './config';
@@ -50,16 +49,30 @@ function getLidParams(): LidParams {
 const baseCanvas = document.createElement('canvas');
 const baseCtx = baseCanvas.getContext('2d')!;
 
-let renderer: Renderable;
+let renderer: Renderable | null = null;
 let tracePoint: [number, number] | null = null;
 let traceEnd: [number, number] | null = null;
 let trace: PathView | LineTraceView | LevelView | null = null;
+
+function isMandelbrotMode(mode: Mode): boolean {
+  return (
+    mode === 'mandelbrot-mesh' ||
+    mode === 'mandelbrot-revolve' ||
+    mode === 'mandelbrot-bands' ||
+    mode === 'mandelbrot-curves'
+  );
+}
+
+function has3DView(mode: Mode): boolean {
+  return mode === 'lid' || isMandelbrotMode(mode);
+}
 
 function isLineMode(mode: Mode): boolean {
   return mode === 'linebrot' || mode === 'vectorbrot';
 }
 
 function createTrace(width: number, height: number): PathView | LineTraceView | LevelView | null {
+  if (params.mode === 'lid') return null;
   if (isLineMode(params.mode)) {
     if (!tracePoint) return null;
     const end = traceEnd ?? tracePoint;
@@ -93,9 +106,14 @@ function createTrace(width: number, height: number): PathView | LineTraceView | 
   return null;
 }
 
-function createRenderable(mode: Mode, size: number): Renderable {
+function createRenderable(mode: Mode, size: number): Renderable | null {
   switch (mode) {
-    case 'mandelbrot':
+    case 'lid':
+      return null;
+    case 'mandelbrot-mesh':
+    case 'mandelbrot-revolve':
+    case 'mandelbrot-bands':
+    case 'mandelbrot-curves':
       return new GridView(new MandelbrotGrid(size, size), params.iter);
     case 'buddhabrot':
       return new GridView(new BuddhabrotGrid(size, size), params.iter);
@@ -109,7 +127,7 @@ function createRenderable(mode: Mode, size: number): Renderable {
 }
 
 function composeFrame(): void {
-  if (params.view3d === 'lid') {
+  if (params.mode === 'lid') {
     const lid = getLidParams();
     drawLidPreview2D(ctx, canvas.width, canvas.height, lid);
     if (!getLoadedManifold()) {
@@ -124,22 +142,26 @@ function composeFrame(): void {
       trace.iter = params.iter;
       trace.render(ctx);
     }
-    const fractal = getFractalLevelParams();
-    const contentKey = `${params.view3d}:${fractal.level}:${fractal.iter}:${fractal.res}:${params.frontFace}`;
-    printableScene.setContent(contentKey, () => {
-      switch (params.view3d) {
-        case 'curves':
-          return curves3dBuilder.buildObjects(fractal);
-        case 'bands':
-          return band3dBuilder.buildObjects(fractal, params.wireframe);
-        case 'revolve':
-          return revolve3dBuilder.buildObjects(fractal, params.wireframe, params.frontFace);
-        case 'mesh':
-          return mesh3dBuilder.buildObjects(fractal, params.wireframe);
-        case 'lid':
-          return [];
-      }
-    });
+    if (isMandelbrotMode(params.mode)) {
+      const fractal = getFractalLevelParams();
+      const contentKey = `${params.mode}:${fractal.level}:${fractal.iter}:${fractal.res}:${params.frontFace}`;
+      printableScene.setContent(contentKey, () => {
+        switch (params.mode) {
+          case 'mandelbrot-curves':
+            return curves3dBuilder.buildObjects(fractal);
+          case 'mandelbrot-bands':
+            return band3dBuilder.buildObjects(fractal, params.wireframe);
+          case 'mandelbrot-revolve':
+            return revolve3dBuilder.buildObjects(fractal, params.wireframe, params.frontFace);
+          case 'mandelbrot-mesh':
+            return mesh3dBuilder.buildObjects(fractal, params.wireframe);
+          default:
+            return [];
+        }
+      });
+    } else {
+      printableScene.setContent(params.mode, () => []);
+    }
   }
   const maxPeel = printableScene.getMaxPeel();
   peelController.max(maxPeel);
@@ -151,26 +173,35 @@ function composeFrame(): void {
 }
 
 function renderFrame(): void {
-  renderer.iter = params.iter;
-  renderer.render(baseCtx);
+  if (renderer) {
+    renderer.iter = params.iter;
+    renderer.render(baseCtx);
+  }
   composeFrame();
 }
 
 /** Start over: new canvas size, new renderer, and a full render at `params.iter`. */
 function rebuild(): void {
+  const show3d = has3DView(params.mode);
+  canvas3d.style.display = show3d ? '' : 'none';
   const portrait = window.innerHeight > window.innerWidth;
-  // Square 2D fractal canvas, with the 3D view filling the remaining height/width
-  const size = portrait
-    ? Math.floor(Math.min(window.innerWidth, window.innerHeight / 2))
-    : Math.floor(Math.min(window.innerWidth / 2, window.innerHeight));
-  const width3d = portrait ? window.innerWidth : window.innerWidth - size;
-  const height3d = portrait ? window.innerHeight - size : window.innerHeight;
+  // Square 2D canvas: half-screen when paired with 3D view, full-screen otherwise
+  const size = show3d
+    ? portrait
+      ? Math.floor(Math.min(window.innerWidth, window.innerHeight / 2))
+      : Math.floor(Math.min(window.innerWidth / 2, window.innerHeight))
+    : Math.floor(Math.min(window.innerWidth, window.innerHeight));
 
   canvas.width = size;
   canvas.height = size;
   baseCanvas.width = size;
   baseCanvas.height = size;
-  printableScene.setSize(width3d, height3d);
+
+  if (show3d) {
+    const width3d = portrait ? window.innerWidth : window.innerWidth - size;
+    const height3d = portrait ? window.innerHeight - size : window.innerHeight;
+    printableScene.setSize(width3d, height3d);
+  }
 
   // Linebrot fades what is already on the canvas, so give it a black backdrop
   baseCtx.fillStyle = '#000';
@@ -243,7 +274,7 @@ const levelController = gui.add(params, 'level', 0, MAX_ITER / 10, 1).onChange((
   trace = !isLineMode(params.mode) && n > 0 ? createTrace(canvas.width, canvas.height) : null;
   composeFrame();
 });
-gui.add(params, 'res', 0.5, 4, 0.5).onChange(() => {
+const resController = gui.add(params, 'res', 0.5, 4, 0.5).onChange(() => {
   trace = createTrace(canvas.width, canvas.height);
   composeFrame();
 });
@@ -251,7 +282,7 @@ const tracesController = gui.add(params, 'traces', 1, 50, 1).onChange(() => {
   trace = createTrace(canvas.width, canvas.height);
   composeFrame();
 });
-gui.add(
+const clearTraceController = gui.add(
   {
     clearTrace: () => {
       tracePoint = null;
@@ -266,10 +297,6 @@ gui.add(
 );
 
 const folder3d = gui.addFolder('3D');
-folder3d.add(params, 'view3d', [...VIEW3D_MODES]).onChange(() => {
-  syncGuiVisibility();
-  composeFrame();
-});
 const wireframeController = folder3d
   .add(params, 'wireframe')
   .onChange((on: boolean) => printableScene.setWireframe(on));
@@ -286,21 +313,21 @@ const exportSTLController = folder3d.add(
       const fractal = getFractalLevelParams();
       let stl: STLResult | null = null;
       let filename = '';
-      switch (params.view3d) {
-        case 'bands':
+      switch (params.mode) {
+        case 'mandelbrot-bands':
           stl = band3dBuilder.buildSTLGeometry(fractal, params.peel);
           break;
-        case 'revolve':
+        case 'mandelbrot-revolve':
           stl = revolve3dBuilder.buildSTLGeometry(fractal, params.frontFace, params.peel);
           break;
-        case 'mesh':
+        case 'mandelbrot-mesh':
           stl = mesh3dBuilder.buildSTLGeometry(fractal, params.peel);
           break;
         case 'lid':
           stl = lid3dBuilder.buildSTLGeometry(getLidParams());
           filename = stl ? `${stl.filenamePrefix}.stl` : '';
           break;
-        case 'curves':
+        default:
           break;
       }
       if (!stl) return;
@@ -331,16 +358,31 @@ playbackFolder.add(
 playbackFolder.add(params, 'fps', 1, 60, 1);
 
 function syncGuiVisibility(): void {
+  const isLid = params.mode === 'lid';
   const lineMode = isLineMode(params.mode);
-  levelController.show(!lineMode);
-  tracesController.show(lineMode);
+  const hasMesh =
+    isLid ||
+    params.mode === 'mandelbrot-mesh' ||
+    params.mode === 'mandelbrot-bands' ||
+    params.mode === 'mandelbrot-revolve';
 
-  const hasMesh = params.view3d !== 'curves';
+  iterController.show(!isLid);
+  resController.show(!isLid);
+  clearTraceController.show(!isLid);
+  levelController.show(!isLid && !lineMode);
+  tracesController.show(lineMode);
+  playbackFolder.show(!isLid);
+
+  folder3d.show(has3DView(params.mode));
   wireframeController.show(hasMesh);
-  frontFaceController.show(params.view3d === 'revolve');
+  frontFaceController.show(params.mode === 'mandelbrot-revolve');
   exportSTLController.show(hasMesh);
-  peelController.show(params.view3d === 'curves' || params.view3d === 'bands' || params.view3d === 'revolve');
-  lidFolder.show(params.view3d === 'lid');
+  peelController.show(
+    params.mode === 'mandelbrot-curves' ||
+      params.mode === 'mandelbrot-bands' ||
+      params.mode === 'mandelbrot-revolve',
+  );
+  lidFolder.show(isLid);
 }
 
 syncGuiVisibility();
@@ -357,7 +399,7 @@ function applyTrace(): void {
 }
 
 canvas.addEventListener('pointerdown', (e: PointerEvent) => {
-  if (e.button !== 0) return;
+  if (e.button !== 0 || params.mode === 'lid') return;
   dragging = true;
   canvas.setPointerCapture(e.pointerId);
   const pt = pixelToComplex(e.offsetX, e.offsetY, canvas.width, canvas.height);

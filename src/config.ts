@@ -1,15 +1,21 @@
-export const MODES = ['mandelbrot', 'buddhabrot', 'partibrot', 'linebrot', 'vectorbrot'] as const;
+export const MODES = [
+  'mandelbrot-mesh',
+  'mandelbrot-revolve',
+  'mandelbrot-bands',
+  'mandelbrot-curves',
+  'buddhabrot',
+  'partibrot',
+  'linebrot',
+  'vectorbrot',
+  'lid',
+] as const;
 export type Mode = (typeof MODES)[number];
-
-export const VIEW3D_MODES = ['curves', 'bands', 'revolve', 'mesh', 'lid'] as const;
-export type View3DMode = (typeof VIEW3D_MODES)[number];
 
 /** Playback stops when the iteration count reaches this. */
 export const MAX_ITER = 500;
 
 export interface AppParams {
   mode: Mode;
-  view3d: View3DMode;
   wireframe: boolean;
   frontFace: boolean;
   peel: number;
@@ -25,12 +31,11 @@ export interface AppParams {
 
 /** Initial GUI and render state. */
 export const DEFAULT_PARAMS: AppParams = {
-  mode: 'mandelbrot',
-  view3d: 'lid',
+  mode: 'mandelbrot-mesh',
   wireframe: false,
   frontFace: false,
   peel: 0,
-  lidInnerDiameter: 75,
+  lidInnerDiameter: 75.5,
   lidLipHeight: 10,
   iter: 90,
   level: 15,

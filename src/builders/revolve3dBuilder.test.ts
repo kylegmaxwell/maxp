@@ -112,15 +112,15 @@ describe('revolve3dBuilder', () => {
     expect(greenCheck.duplicateHalfEdges).toBe(0);
     expect(greenCheck.unmatchedEdges).toBe(0);
 
-    // Verify green shell has stair-step locking cuts (y goes positive on stepped plateaus)
+    // Verify green shell has stair-step locking cuts (y goes negative toward -Y camera on stepped plateaus)
     const pos = greenOnly.getAttribute('position');
-    let maxY = -Infinity;
+    let minY = Infinity;
     let greenMaxZ = -Infinity;
     for (let i = 0; i < pos.count; i++) {
-      maxY = Math.max(maxY, pos.getY(i));
+      minY = Math.min(minY, pos.getY(i));
       greenMaxZ = Math.max(greenMaxZ, pos.getZ(i));
     }
-    expect(maxY).toBeGreaterThan(1.0);
+    expect(minY).toBeLessThan(-1.0);
 
     // Top pivot spikes nest strictly inside each outer layer with clearance
     const fullPos = full.getAttribute('position');

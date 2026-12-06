@@ -8,7 +8,6 @@ import {
   ShapeUtils,
   Vector2,
 } from 'three';
-import { VIEW3D_MODES, type View3DMode } from '../config';
 import {
   addCap,
   addWall,
@@ -52,7 +51,6 @@ export {
   OUTER_RIM_OFFSET_MM,
   QUARTER_RADIUS_MM,
   QUARTER_THICKNESS_MM,
-  VIEW3D_MODES,
   buildLevelStack,
   contourToPositions,
   createReferenceAxes,
@@ -60,7 +58,6 @@ export {
   geometryToBinarySTL,
   levelToDepth,
   type LevelCurveEntry,
-  type View3DMode,
 };
 
 /**

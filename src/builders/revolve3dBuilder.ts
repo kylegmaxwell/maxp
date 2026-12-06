@@ -918,6 +918,7 @@ function buildShellBufferGeometry(
   const geom = buildColoredGeometry(positions, colors);
   geom.rotateZ(-Math.PI / 2);
   geom.rotateX(Math.PI / 2);
+  geom.rotateZ(Math.PI);
   geom.translate(0, 0, baseOffsetY);
   geom.computeVertexNormals();
   return geom;
