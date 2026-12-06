@@ -1,5 +1,11 @@
 import type { BufferGeometry } from 'three';
 
+export interface STLResult {
+  geometry: BufferGeometry;
+  filenamePrefix: string;
+  header?: string;
+}
+
 /**
  * Convert a Z-up Three.js `BufferGeometry` (in mm, sitting on `z = 0`) into a binary STL
  * `ArrayBuffer` for Bambu Studio / 3D slicers with outward normals preserved.

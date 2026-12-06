@@ -13,7 +13,12 @@ import {
   DEFAULT_LAYER_HEIGHT,
   MM_PER_UNIT,
 } from '../views/printableScene';
-import type { LevelCurveEntry, Printable3D } from './levelStack';
+import type { STLResult } from '../utils/stl';
+import {
+  buildFractalStack,
+  type FractalLevelParams,
+  type LevelCurveEntry,
+} from './levelStack';
 
 /** Default horizontal thickness in mm for each extruded contour band in `bands` mode. */
 export const DEFAULT_BAND_THICKNESS_MM = 1.0;
@@ -68,9 +73,10 @@ export function buildContourBandsGeometry(
   return buildColoredGeometry(positions, colors);
 }
 
-/** Stateless `Printable3D` builder for flat, nested contour bands (`bands` mode). */
-export const band3dBuilder: Printable3D = {
-  buildObjects(entries, wireframe) {
+/** Builder for flat, nested contour bands (`bands` mode). */
+export const band3dBuilder = {
+  buildObjects(fractal: FractalLevelParams, wireframe: boolean) {
+    const entries = buildFractalStack(fractal);
     if (entries.length === 0) return [];
     const levelIslands = extractCleanLevelIslands(entries, MM_PER_UNIT, CENTER_RE);
     const palette = [...new Set(PRINT_PREVIEW_PALETTE)];
@@ -104,7 +110,8 @@ export const band3dBuilder: Printable3D = {
       return mesh;
     });
   },
-  buildSTLGeometry(entries) {
+  buildSTLGeometry(fractal: FractalLevelParams, peel = 0): STLResult | null {
+    const entries = buildFractalStack(fractal, peel);
     if (entries.length === 0) return null;
     return {
       geometry: buildContourBandsGeometry(entries),

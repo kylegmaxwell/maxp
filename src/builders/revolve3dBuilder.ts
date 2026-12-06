@@ -11,8 +11,13 @@ import {
   createPrintMesh,
   MM_PER_UNIT,
 } from '../views/printableScene';
+import type { STLResult } from '../utils/stl';
 import { DEFAULT_BAND_THICKNESS_MM } from './band3dBuilder';
-import type { LevelCurveEntry, Printable3D } from './levelStack';
+import {
+  buildFractalStack,
+  type FractalLevelParams,
+  type LevelCurveEntry,
+} from './levelStack';
 
 /** Default angular segments for 180-degree half-shell surfaces of revolution. */
 export const DEFAULT_REVOLVE_SEGMENTS = 32;
@@ -948,9 +953,10 @@ export function buildRevolveShellsGeometry(
   return buildShellBufferGeometry(active, baseOffsetY, segments, frontFace);
 }
 
-/** Stateless `Printable3D` builder for stair-stepped half-split nested revolution shells (`revolve` mode). */
+/** Builder for stair-stepped half-split nested revolution shells (`revolve` mode). */
 export const revolve3dBuilder = {
-  buildObjects(entries: ReadonlyArray<LevelCurveEntry>, wireframe: boolean, frontFace = false) {
+  buildObjects(fractal: FractalLevelParams, wireframe: boolean, frontFace = false) {
+    const entries = buildFractalStack(fractal);
     if (entries.length === 0) return [];
     const { shells, baseOffsetY } = prepareRevolveShells(
       entries,
@@ -989,7 +995,8 @@ export const revolve3dBuilder = {
     }
     return objects;
   },
-  buildSTLGeometry(entries: ReadonlyArray<LevelCurveEntry>, frontFace = false, peel = 0) {
+  buildSTLGeometry(fractal: FractalLevelParams, frontFace = false, peel = 0): STLResult | null {
+    const entries = buildFractalStack(fractal);
     if (entries.length === 0) return null;
     const geometry = buildRevolveShellsGeometry(
       entries,
@@ -1010,4 +1017,4 @@ export const revolve3dBuilder = {
       header: 'Mandelbrot Revolution Shells (mm)',
     };
   },
-} satisfies Printable3D;
+};

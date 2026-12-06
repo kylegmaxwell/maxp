@@ -1,4 +1,3 @@
-import type { BufferGeometry, Object3D } from 'three';
 import type { Contour } from '../algorithms/marchingSquares';
 import { extractLevelContour, extractLevelIslands } from '../views/levelView';
 
@@ -8,14 +7,10 @@ export interface LevelCurveEntry {
   islands?: Contour[];
 }
 
-/** Stateless 3D geometry builder for a `PrintableScene`. */
-export interface Printable3D {
-  buildObjects(entries: ReadonlyArray<LevelCurveEntry>, wireframe: boolean): Object3D[];
-  buildSTLGeometry?(entries: ReadonlyArray<LevelCurveEntry>): {
-    geometry: BufferGeometry;
-    filenamePrefix: string;
-    header?: string;
-  } | null;
+export interface FractalLevelParams {
+  level: number;
+  iter: number;
+  res: number;
 }
 
 interface ContourStackCache {
@@ -96,4 +91,10 @@ export function buildLevelStack(
   }
 
   return entries;
+}
+
+/** Build a level-set contour stack from `FractalLevelParams`, optionally dropping `peel` outer layers. */
+export function buildFractalStack(fractal: FractalLevelParams, peel = 0): LevelCurveEntry[] {
+  const entries = buildLevelStack(fractal.level, fractal.iter, fractal.res);
+  return peel > 0 ? entries.slice(peel) : entries;
 }

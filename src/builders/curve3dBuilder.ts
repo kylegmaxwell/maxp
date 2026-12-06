@@ -20,7 +20,7 @@ import {
   pointInPoly,
   printPaletteColor,
 } from '../utils/contours';
-import { geometryToBinarySTL } from '../utils/stl';
+import { geometryToBinarySTL, type STLResult } from '../utils/stl';
 import {
   BUILD_PLATE_SIZE_MM,
   CENTER_RE,
@@ -35,7 +35,12 @@ import {
   createPrintMesh,
   createReferenceAxes,
 } from '../views/printableScene';
-import { buildLevelStack, type LevelCurveEntry, type Printable3D } from './levelStack';
+import {
+  buildFractalStack,
+  buildLevelStack,
+  type FractalLevelParams,
+  type LevelCurveEntry,
+} from './levelStack';
 
 export {
   BUILD_PLATE_SIZE_MM,
@@ -156,13 +161,15 @@ export function buildTerracedMeshGeometry(
   return buildColoredGeometry(positions, colors);
 }
 
-/** Stateless `Printable3D` builder for the terraced soap-dish mesh (`mesh` mode). */
-export const mesh3dBuilder: Printable3D = {
-  buildObjects(entries, wireframe) {
+/** Builder for the terraced soap-dish mesh (`mesh` mode). */
+export const mesh3dBuilder = {
+  buildObjects(fractal: FractalLevelParams, wireframe: boolean): Object3D[] {
+    const entries = buildFractalStack(fractal);
     if (entries.length === 0) return [];
     return [createPrintMesh(buildTerracedMeshGeometry(entries), wireframe)];
   },
-  buildSTLGeometry(entries) {
+  buildSTLGeometry(fractal: FractalLevelParams, peel = 0): STLResult | null {
+    const entries = buildFractalStack(fractal, peel);
     if (entries.length === 0) return null;
     return {
       geometry: buildTerracedMeshGeometry(entries),
@@ -171,9 +178,10 @@ export const mesh3dBuilder: Printable3D = {
   },
 };
 
-/** Stateless `Printable3D` builder for stacked 3D level-set curves (`curves` mode). */
-export const curves3dBuilder: Printable3D = {
-  buildObjects(entries) {
+/** Builder for stacked 3D level-set curves (`curves` mode). */
+export const curves3dBuilder = {
+  buildObjects(fractal: FractalLevelParams): Object3D[] {
+    const entries = buildFractalStack(fractal);
     const objects: Object3D[] = [];
     const topLevel = entries.length > 0 ? entries[entries.length - 1].level : 0;
 

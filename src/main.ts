@@ -8,12 +8,11 @@ import {
   VIEW3D_MODES,
   type AppParams,
   type Mode,
-  type View3DMode,
 } from './config';
-import { downloadGeometrySTL } from './utils/stl';
+import { downloadGeometrySTL, type STLResult } from './utils/stl';
 import { band3dBuilder } from './builders/band3dBuilder';
 import { curves3dBuilder, mesh3dBuilder } from './builders/curve3dBuilder';
-import { buildLevelStack, type Printable3D } from './builders/levelStack';
+import type { FractalLevelParams } from './builders/levelStack';
 import { revolve3dBuilder } from './builders/revolve3dBuilder';
 import { GridView } from './views/gridView';
 import { LevelView } from './views/levelView';
@@ -30,12 +29,13 @@ const ctx = canvas.getContext('2d')!;
 const canvas3d = document.getElementById('canvas3d') as HTMLCanvasElement;
 const printableScene = new PrintableScene(canvas3d);
 
-const BUILDERS_3D: Record<View3DMode, Printable3D> = {
-  curves: curves3dBuilder,
-  bands: band3dBuilder,
-  revolve: revolve3dBuilder,
-  mesh: mesh3dBuilder,
-};
+function getFractalLevelParams(): FractalLevelParams {
+  return {
+    level: trace instanceof LevelView ? trace.level : params.level,
+    iter: trace instanceof LevelView ? trace.effectiveIter : params.iter,
+    res: params.res,
+  };
+}
 // Offscreen buffer holding the latest base fractal render so dragging the trace
 // overlay composites at 60fps without re-running the underlying simulation.
 const baseCanvas = document.createElement('canvas');
@@ -105,15 +105,19 @@ function composeFrame(): void {
     trace.iter = params.iter;
     trace.render(ctx);
   }
-  const activeLevel = trace instanceof LevelView ? trace.level : params.level;
-  const effectiveIter = trace instanceof LevelView ? trace.effectiveIter : params.iter;
-  const contentKey = `${params.view3d}:${activeLevel}:${effectiveIter}:${params.res}:${params.frontFace}`;
+  const fractal = getFractalLevelParams();
+  const contentKey = `${params.view3d}:${fractal.level}:${fractal.iter}:${fractal.res}:${params.frontFace}`;
   printableScene.setContent(contentKey, () => {
-    const entries = buildLevelStack(activeLevel, effectiveIter, params.res);
-    if (params.view3d === 'revolve') {
-      return revolve3dBuilder.buildObjects(entries, params.wireframe, params.frontFace);
+    switch (params.view3d) {
+      case 'curves':
+        return curves3dBuilder.buildObjects(fractal);
+      case 'bands':
+        return band3dBuilder.buildObjects(fractal, params.wireframe);
+      case 'revolve':
+        return revolve3dBuilder.buildObjects(fractal, params.wireframe, params.frontFace);
+      case 'mesh':
+        return mesh3dBuilder.buildObjects(fractal, params.wireframe);
     }
-    return BUILDERS_3D[params.view3d].buildObjects(entries, params.wireframe);
   });
   const maxPeel = printableScene.getMaxPeel();
   peelController.max(maxPeel);
@@ -254,19 +258,25 @@ const peelController = folder3d
 const exportSTLController = folder3d.add(
   {
     exportSTL: () => {
-      const activeLevel = trace instanceof LevelView ? trace.level : params.level;
-      const effectiveIter = trace instanceof LevelView ? trace.effectiveIter : params.iter;
-      const entries = buildLevelStack(activeLevel, effectiveIter, params.res);
-      const stl =
-        params.view3d === 'revolve'
-          ? revolve3dBuilder.buildSTLGeometry?.(entries, params.frontFace, params.peel)
-          : BUILDERS_3D[params.view3d].buildSTLGeometry?.(
-              params.peel > 0 ? entries.slice(params.peel) : entries,
-            );
+      const fractal = getFractalLevelParams();
+      let stl: STLResult | null = null;
+      switch (params.view3d) {
+        case 'bands':
+          stl = band3dBuilder.buildSTLGeometry(fractal, params.peel);
+          break;
+        case 'revolve':
+          stl = revolve3dBuilder.buildSTLGeometry(fractal, params.frontFace, params.peel);
+          break;
+        case 'mesh':
+          stl = mesh3dBuilder.buildSTLGeometry(fractal, params.peel);
+          break;
+        case 'curves':
+          break;
+      }
       if (!stl) return;
       downloadGeometrySTL(
         stl.geometry,
-        `${stl.filenamePrefix}-L${Math.round(activeLevel)}.stl`,
+        `${stl.filenamePrefix}-L${Math.round(fractal.level)}.stl`,
         stl.header,
       );
       stl.geometry.dispose();
@@ -295,7 +305,7 @@ function syncGuiVisibility(): void {
   levelController.show(!lineMode);
   tracesController.show(lineMode);
 
-  const hasMesh = Boolean(BUILDERS_3D[params.view3d].buildSTLGeometry);
+  const hasMesh = params.view3d !== 'curves';
   wireframeController.show(hasMesh);
   frontFaceController.show(params.view3d === 'revolve');
   exportSTLController.show(hasMesh);
