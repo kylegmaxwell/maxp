@@ -22,6 +22,8 @@
     "vitest": "^5.1.0"
   },
   "dependencies": {
+    "manifold-3d": "^3.5.5",
+    "svg-path-properties": "^2.2.0",
     "three": "^0.187.0"
   }
 }

@@ -10,9 +10,11 @@ import {
   type Mode,
 } from './config';
 import { downloadGeometrySTL, type STLResult } from './utils/stl';
+import { getLoadedManifold, getManifold } from './utils/manifold';
 import { band3dBuilder } from './builders/band3dBuilder';
 import { curves3dBuilder, mesh3dBuilder } from './builders/curve3dBuilder';
 import type { FractalLevelParams } from './builders/levelStack';
+import { lid3dBuilder, drawLidPreview2D, type LidParams } from './builders/lid3dBuilder';
 import { revolve3dBuilder } from './builders/revolve3dBuilder';
 import { GridView } from './views/gridView';
 import { LevelView } from './views/levelView';
@@ -34,6 +36,13 @@ function getFractalLevelParams(): FractalLevelParams {
     level: trace instanceof LevelView ? trace.level : params.level,
     iter: trace instanceof LevelView ? trace.effectiveIter : params.iter,
     res: params.res,
+  };
+}
+
+function getLidParams(): LidParams {
+  return {
+    innerDiameter: params.lidInnerDiameter,
+    lipHeight: params.lidLipHeight,
   };
 }
 // Offscreen buffer holding the latest base fractal render so dragging the trace
@@ -100,25 +109,38 @@ function createRenderable(mode: Mode, size: number): Renderable {
 }
 
 function composeFrame(): void {
-  ctx.drawImage(baseCanvas, 0, 0);
-  if (trace) {
-    trace.iter = params.iter;
-    trace.render(ctx);
-  }
-  const fractal = getFractalLevelParams();
-  const contentKey = `${params.view3d}:${fractal.level}:${fractal.iter}:${fractal.res}:${params.frontFace}`;
-  printableScene.setContent(contentKey, () => {
-    switch (params.view3d) {
-      case 'curves':
-        return curves3dBuilder.buildObjects(fractal);
-      case 'bands':
-        return band3dBuilder.buildObjects(fractal, params.wireframe);
-      case 'revolve':
-        return revolve3dBuilder.buildObjects(fractal, params.wireframe, params.frontFace);
-      case 'mesh':
-        return mesh3dBuilder.buildObjects(fractal, params.wireframe);
+  if (params.view3d === 'lid') {
+    const lid = getLidParams();
+    drawLidPreview2D(ctx, canvas.width, canvas.height, lid);
+    if (!getLoadedManifold()) {
+      void getManifold().then(() => composeFrame());
+      return;
     }
-  });
+    const contentKey = `lid:${lid.innerDiameter}:${lid.lipHeight}`;
+    printableScene.setContent(contentKey, () => lid3dBuilder.buildObjects(lid, params.wireframe));
+  } else {
+    ctx.drawImage(baseCanvas, 0, 0);
+    if (trace) {
+      trace.iter = params.iter;
+      trace.render(ctx);
+    }
+    const fractal = getFractalLevelParams();
+    const contentKey = `${params.view3d}:${fractal.level}:${fractal.iter}:${fractal.res}:${params.frontFace}`;
+    printableScene.setContent(contentKey, () => {
+      switch (params.view3d) {
+        case 'curves':
+          return curves3dBuilder.buildObjects(fractal);
+        case 'bands':
+          return band3dBuilder.buildObjects(fractal, params.wireframe);
+        case 'revolve':
+          return revolve3dBuilder.buildObjects(fractal, params.wireframe, params.frontFace);
+        case 'mesh':
+          return mesh3dBuilder.buildObjects(fractal, params.wireframe);
+        case 'lid':
+          return [];
+      }
+    });
+  }
   const maxPeel = printableScene.getMaxPeel();
   peelController.max(maxPeel);
   if (params.peel > maxPeel) {
@@ -204,7 +226,7 @@ function pause(): void {
   playController.updateDisplay();
 }
 
-const gui = new GUI({ title: 'Fractal' });
+const gui = new GUI({ title: 'Experiments' });
 gui.domElement.style.left = '50%';
 gui.domElement.style.right = 'auto';
 gui.domElement.style.transform = 'translateX(-50%)';
@@ -255,11 +277,15 @@ const frontFaceController = folder3d.add(params, 'frontFace').onChange(composeFr
 const peelController = folder3d
   .add(params, 'peel', 0, 2, 1)
   .onChange((n: number) => printableScene.setPeel(n));
+const lidFolder = folder3d.addFolder('Lid');
+lidFolder.add(params, 'lidInnerDiameter', 40, 120, 0.5).name('innerDiameter (mm)').onChange(composeFrame);
+lidFolder.add(params, 'lidLipHeight', 4, 25, 0.5).name('lipHeight (mm)').onChange(composeFrame);
 const exportSTLController = folder3d.add(
   {
     exportSTL: () => {
       const fractal = getFractalLevelParams();
       let stl: STLResult | null = null;
+      let filename = '';
       switch (params.view3d) {
         case 'bands':
           stl = band3dBuilder.buildSTLGeometry(fractal, params.peel);
@@ -270,13 +296,17 @@ const exportSTLController = folder3d.add(
         case 'mesh':
           stl = mesh3dBuilder.buildSTLGeometry(fractal, params.peel);
           break;
+        case 'lid':
+          stl = lid3dBuilder.buildSTLGeometry(getLidParams());
+          filename = stl ? `${stl.filenamePrefix}.stl` : '';
+          break;
         case 'curves':
           break;
       }
       if (!stl) return;
       downloadGeometrySTL(
         stl.geometry,
-        `${stl.filenamePrefix}-L${Math.round(fractal.level)}.stl`,
+        filename || `${stl.filenamePrefix}-L${Math.round(fractal.level)}.stl`,
         stl.header,
       );
       stl.geometry.dispose();
@@ -309,7 +339,8 @@ function syncGuiVisibility(): void {
   wireframeController.show(hasMesh);
   frontFaceController.show(params.view3d === 'revolve');
   exportSTLController.show(hasMesh);
-  peelController.show(params.view3d !== 'mesh');
+  peelController.show(params.view3d === 'curves' || params.view3d === 'bands' || params.view3d === 'revolve');
+  lidFolder.show(params.view3d === 'lid');
 }
 
 syncGuiVisibility();
@@ -372,7 +403,7 @@ window.addEventListener('keydown', (e: KeyboardEvent) => {
   if (e.key.toLowerCase() === 'w') {
     params.wireframe = !params.wireframe;
     wireframeController.updateDisplay();
-    composeFrame();
+    printableScene.setWireframe(params.wireframe);
   }
 });
 

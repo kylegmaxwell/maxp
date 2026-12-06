@@ -190,6 +190,7 @@ export class PrintableScene {
   readonly renderer: WebGLRenderer;
   readonly controls: OrbitControls;
   readonly contentGroup: Group;
+  private readonly referenceAxes: Group;
   private contentKey: string | null = null;
   private peel = 0;
 
@@ -215,7 +216,8 @@ export class PrintableScene {
     this.controls.update();
     this.controls.addEventListener('change', () => this.render());
 
-    this.scene.add(createReferenceAxes());
+    this.referenceAxes = createReferenceAxes();
+    this.scene.add(this.referenceAxes);
 
     const ambient = new AmbientLight(0xffffff, 0.35);
     const keyLight = new DirectionalLight(0xffffff, 1.3);
@@ -314,6 +316,7 @@ export class PrintableScene {
 
   /** Render the Three.js scene onto the canvas. */
   render(): void {
+    this.referenceAxes.visible = this.camera.position.z >= 0;
     this.renderer.render(this.scene, this.camera);
   }
 }
