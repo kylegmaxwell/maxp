@@ -1,16 +1,16 @@
 import type { BufferGeometry } from 'three';
 
 /**
- * Convert a Y-up Three.js `BufferGeometry` (in mm, sitting on `y = 0`) into a binary STL
- * `ArrayBuffer` rotated `+90°` around X (`(x, y, z) -> (x, -z, y)`) so the print sits flat
- * on the `Z = 0` build plate in Bambu Studio / 3D slicers with outward normals preserved.
+ * Convert a Z-up Three.js `BufferGeometry` (in mm, sitting on `z = 0`) into a binary STL
+ * `ArrayBuffer` for Bambu Studio / 3D slicers with outward normals preserved.
  */
 export function geometryToBinarySTL(
   geometry: BufferGeometry,
   header = 'Mandelbrot Soap Dish (mm)',
 ): ArrayBuffer {
   const pos = geometry.getAttribute('position');
-  const numTris = Math.floor(pos.count / 3);
+  const index = geometry.getIndex();
+  const numTris = Math.floor((index ? index.count : pos.count) / 3);
   const buffer = new ArrayBuffer(84 + numTris * 50);
   const view = new DataView(buffer);
 
@@ -21,22 +21,22 @@ export function geometryToBinarySTL(
 
   let offset = 84;
   for (let t = 0; t < numTris; t++) {
-    const i0 = t * 3;
-    const i1 = i0 + 1;
-    const i2 = i0 + 2;
+    const base = t * 3;
+    const i0 = index ? index.getX(base) : base;
+    const i1 = index ? index.getX(base + 1) : base + 1;
+    const i2 = index ? index.getX(base + 2) : base + 2;
 
-    // Rotate Y-up (x, y, z) -> Z-up (x, -z, y)
     const ax = pos.getX(i0);
-    const ay = -pos.getZ(i0);
-    const az = pos.getY(i0);
+    const ay = pos.getY(i0);
+    const az = pos.getZ(i0);
 
     const bx = pos.getX(i1);
-    const by = -pos.getZ(i1);
-    const bz = pos.getY(i1);
+    const by = pos.getY(i1);
+    const bz = pos.getZ(i1);
 
     const cx = pos.getX(i2);
-    const cy = -pos.getZ(i2);
-    const cz = pos.getY(i2);
+    const cy = pos.getY(i2);
+    const cz = pos.getZ(i2);
 
     const ux = bx - ax;
     const uy = by - ay;

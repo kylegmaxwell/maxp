@@ -59,11 +59,11 @@ export {
 };
 
 /**
- * Build a sharp terraced 3D mesh in millimeters (`1 unit = 1 mm`) sitting on `y = 0`:
+ * Build a sharp terraced Z-up 3D mesh in millimeters (`1 unit = 1 mm`) sitting on `z = 0`:
  * - Prepends a dedicated outer rim shell expanded outward by `outerRimOffsetMm` (`2.0 mm`)
  *   around the outermost level.
  * - Mathematical levels `2 .. maxLevel` step downward by `heightScale` (`2.0 mm`) per layer,
- *   with a `heightScale` solid floor sitting directly on the `y = 0` build plate.
+ *   with a `heightScale` solid floor sitting directly on the `z = 0` build plate.
  * - Layers are colored from bottom (base) to top for 4-color print preview:
  *   base green, then black, then gray, then white.
  */
@@ -95,9 +95,9 @@ export function buildTerracedMeshGeometry(
   }
 
   const totalLayers = rawRings.length;
-  // Dish sits directly on y = 0: deepest floor is at y = heightScale, top rim at y = totalLayers * heightScale
+  // Dish sits directly on z = 0: deepest floor is at z = heightScale, top rim at z = totalLayers * heightScale
   const rings = rawRings.map((islands, idx) => ({
-    y: (totalLayers - idx) * heightScale,
+    z: (totalLayers - idx) * heightScale,
     islands,
     rgb: printPaletteColor(totalLayers - 1 - idx),
   }));
@@ -117,10 +117,10 @@ export function buildTerracedMeshGeometry(
         }
         return insideCount > tested / 2;
       });
-      addCap(positions, colors, outer, holes, curr.y, curr.rgb, true);
+      addCap(positions, colors, outer, holes, curr.z, curr.rgb, true);
       for (const hole of holes) {
         const ccwHole = ShapeUtils.isClockWise(hole) ? [...hole].reverse() : hole;
-        addWall(positions, colors, ccwHole, curr.y, next.y, curr.rgb, true);
+        addWall(positions, colors, ccwHole, curr.z, next.z, curr.rgb, true);
       }
     }
   }
@@ -128,29 +128,29 @@ export function buildTerracedMeshGeometry(
   // Deepest contour islands are capped flat at their own height (no extra double-drop)
   const deepest = rings[rings.length - 1];
   for (const island of deepest.islands) {
-    addCap(positions, colors, island, [], deepest.y, deepest.rgb, true);
+    addCap(positions, colors, island, [], deepest.z, deepest.rgb, true);
   }
 
-  // Outer wall subdivided at every layer height plus one solid floor step below deepest.y
+  // Outer wall subdivided at every layer height plus one solid floor step below deepest.z
   const rawOutermost = rings[0]?.islands[0];
   const outermost =
     rawOutermost && ShapeUtils.isClockWise(rawOutermost)
       ? [...rawOutermost].reverse()
       : rawOutermost;
-  const dishBaseY = deepest.y - heightScale;
+  const dishBaseZ = deepest.z - heightScale;
   if (outermost && outermost.length >= 3) {
-    const outerSlices: Array<{ y: number; rgb: [number, number, number] }> = rings.map((r) => ({
-      y: r.y,
+    const outerSlices: Array<{ z: number; rgb: [number, number, number] }> = rings.map((r) => ({
+      z: r.z,
       rgb: r.rgb,
     }));
-    outerSlices.push({ y: dishBaseY, rgb: deepest.rgb });
+    outerSlices.push({ z: dishBaseZ, rgb: deepest.rgb });
 
     for (let s = 0; s < outerSlices.length - 1; s++) {
       const top = outerSlices[s];
       const bot = outerSlices[s + 1];
-      addWall(positions, colors, outermost, top.y, bot.y, top.rgb, false);
+      addWall(positions, colors, outermost, top.z, bot.z, top.rgb, false);
     }
-    addCap(positions, colors, outermost, [], dishBaseY, deepest.rgb, false);
+    addCap(positions, colors, outermost, [], dishBaseZ, deepest.rgb, false);
   }
 
   return buildColoredGeometry(positions, colors);

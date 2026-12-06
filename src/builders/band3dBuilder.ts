@@ -19,9 +19,9 @@ import type { LevelCurveEntry, Printable3D } from './levelStack';
 export const DEFAULT_BAND_THICKNESS_MM = 1.0;
 
 /**
- * Build a flat single-slice 3D mesh in millimeters (`1 unit = 1 mm`) sitting on `y = 0`:
+ * Build a flat single-slice Z-up 3D mesh in millimeters (`1 unit = 1 mm`) sitting on `z = 0`:
  * each contour island at every level is extruded into a thin closed band of horizontal
- * width `bandThicknessMm` and height `bandHeight`, all nested on `y in [0, bandHeight]`.
+ * width `bandThicknessMm` and height `bandHeight`, all nested on `z in [0, bandHeight]`.
  */
 export function buildContourBandsGeometry(
   entries: ReadonlyArray<LevelCurveEntry>,

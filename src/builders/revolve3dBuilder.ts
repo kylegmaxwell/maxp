@@ -912,14 +912,15 @@ function buildShellBufferGeometry(
 
   const geom = buildColoredGeometry(positions, colors);
   geom.rotateZ(-Math.PI / 2);
-  geom.translate(0, baseOffsetY, 0);
+  geom.rotateX(Math.PI / 2);
+  geom.translate(0, 0, baseOffsetY);
   geom.computeVertexNormals();
   return geom;
 }
 
 /**
  * Build nested thin-walled half-shells of revolution split along a stair-stepped cut plane,
- * rotated upright (`-90°` around `Z`) with the spike pointing `+Y` and a flat base on `y = 0`.
+ * rotated upright into Z-up with the spike pointing `+Z` and a flat base on `z = 0`.
  */
 export function buildRevolveShellsGeometry(
   entries: ReadonlyArray<LevelCurveEntry>,

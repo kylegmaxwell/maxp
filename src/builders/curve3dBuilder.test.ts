@@ -17,7 +17,7 @@ describe('curve3dBuilder', () => {
     expect(levelToDepth(25)).toBe(7);
   });
 
-  it('converts a 2D contour into metric 3D [x=(re-centerRe)*mm, y=baseHeight-depth*heightScale, z=im*mm] positions', () => {
+  it('converts a 2D contour into metric Z-up 3D [x=(re-centerRe)*mm, y=-im*mm, z=baseHeight-depth*heightScale] positions', () => {
     const contour = {
       points: [
         [-2, -1] as [number, number],
@@ -26,8 +26,8 @@ describe('curve3dBuilder', () => {
       closed: true,
     };
     const pos = contourToPositions(contour, 15, 2.0, 45, 50, -0.5);
-    // level 15 -> depth 6 -> y = 45 - 12 = 33; re=-2 -> (-2 - -0.5)*50 = -75, re=1 -> (1 - -0.5)*50 = 75
-    expect(pos).toEqual(new Float32Array([-75, 33, -50, 75, 33, 25]));
+    // level 15 -> depth 6 -> z = 45 - 12 = 33; re=-2 -> -75, im=-1 -> y=50; re=1 -> 75, im=0.5 -> y=-25
+    expect(pos).toEqual(new Float32Array([-75, 50, 33, 75, -25, 33]));
   });
 
   it('drops levels 0 and 1 and samples 2..5 by 1 then steps of 10', () => {
@@ -49,7 +49,7 @@ describe('curve3dBuilder', () => {
     expect(axes.children.length).toBe(7);
   });
 
-  it('builds a sharp terraced mesh sitting on y=0 with dedicated outer rim and uniform layer heights', () => {
+  it('builds a sharp terraced mesh sitting on z=0 with dedicated outer rim and uniform layer heights', () => {
     const outer = {
       points: [
         [-2, -2] as [number, number],
@@ -68,7 +68,7 @@ describe('curve3dBuilder', () => {
       ],
       closed: true,
     };
-    // 2 levels + 1 dedicated outer rim = 3 rings -> y values at 0, 2, 4, 6 mm
+    // 2 levels + 1 dedicated outer rim = 3 rings -> z values at 0, 2, 4, 6 mm
     const geom = buildTerracedMeshGeometry(
       [
         { level: 2, contour: outer },
@@ -82,15 +82,15 @@ describe('curve3dBuilder', () => {
     const pos = geom.getAttribute('position');
     expect(pos.count).toBeGreaterThan(0);
 
-    const yValues = new Set<number>();
-    let minY = Infinity;
+    const zValues = new Set<number>();
+    let minZ = Infinity;
     for (let i = 0; i < pos.count; i++) {
-      const y = Math.round(pos.getY(i) * 1e5) / 1e5;
-      yValues.add(y);
-      minY = Math.min(minY, y);
+      const z = Math.round(pos.getZ(i) * 1e5) / 1e5;
+      zValues.add(z);
+      minZ = Math.min(minZ, z);
     }
-    expect(minY).toBeCloseTo(0, 5);
-    expect([...yValues].sort((a, b) => a - b)).toEqual([0, 2, 4, 6]);
+    expect(minZ).toBeCloseTo(0, 5);
+    expect([...zValues].sort((a, b) => a - b)).toEqual([0, 2, 4, 6]);
 
     // Every triangle has identical vertex colors across its 3 corners (no interpolation)
     const col = geom.getAttribute('color');
@@ -107,32 +107,32 @@ describe('curve3dBuilder', () => {
     const geom = buildTerracedMeshGeometry(stack, 2.0, 50, -0.5, 2.0);
     const pos = geom.getAttribute('position');
 
-    // Complex (0, 0) maps to metric (x = 25, z = 0)
+    // Complex (0, 0) maps to metric (x = 25, y = 0)
     const cx0 = 25;
-    const cz0 = 0;
+    const cy0 = 0;
     const totalRings = stack.length + 1; // +1 for outer rim
 
     // No triangle on any terrace above the deepest level should cover the interior center (25, 0)
     for (let k = 0; k < totalRings - 1; k++) {
-      const terraceY = (totalRings - k) * 2.0;
+      const terraceZ = (totalRings - k) * 2.0;
       let centerCovered = false;
       for (let i = 0; i < pos.count; i += 3) {
-        const y0 = pos.getY(i);
-        const y1 = pos.getY(i + 1);
-        const y2 = pos.getY(i + 2);
+        const z0 = pos.getZ(i);
+        const z1 = pos.getZ(i + 1);
+        const z2 = pos.getZ(i + 2);
         if (
-          Math.abs(y0 - terraceY) > 1e-4 ||
-          Math.abs(y1 - terraceY) > 1e-4 ||
-          Math.abs(y2 - terraceY) > 1e-4
+          Math.abs(z0 - terraceZ) > 1e-4 ||
+          Math.abs(z1 - terraceZ) > 1e-4 ||
+          Math.abs(z2 - terraceZ) > 1e-4
         ) {
           continue;
         }
-        const ax = pos.getX(i) - cx0, az = pos.getZ(i) - cz0;
-        const bx = pos.getX(i + 1) - cx0, bz = pos.getZ(i + 1) - cz0;
-        const cx = pos.getX(i + 2) - cx0, cz = pos.getZ(i + 2) - cz0;
-        const d1 = -ax * (bz - az) + az * (bx - ax);
-        const d2 = -bx * (cz - bz) + bz * (cx - bx);
-        const d3 = -cx * (az - cz) + cz * (ax - cx);
+        const ax = pos.getX(i) - cx0, ay = pos.getY(i) - cy0;
+        const bx = pos.getX(i + 1) - cx0, by = pos.getY(i + 1) - cy0;
+        const cx = pos.getX(i + 2) - cx0, cy = pos.getY(i + 2) - cy0;
+        const d1 = -ax * (by - ay) + ay * (bx - ax);
+        const d2 = -bx * (cy - by) + by * (cx - bx);
+        const d3 = -cx * (ay - cy) + cy * (ax - cx);
         const hasNeg = d1 < 0 || d2 < 0 || d3 < 0;
         const hasPos = d1 > 0 || d2 > 0 || d3 > 0;
         if (!(hasNeg && hasPos)) {
@@ -140,7 +140,7 @@ describe('curve3dBuilder', () => {
           break;
         }
       }
-      expect(centerCovered, `terrace k=${k} at y=${terraceY} covered center`).toBe(false);
+      expect(centerCovered, `terrace k=${k} at z=${terraceZ} covered center`).toBe(false);
     }
   });
 
@@ -210,10 +210,10 @@ describe('curve3dBuilder', () => {
         signedVolume6 +=
           ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx);
 
-        // Horizontal cap triangle check: top terraces (ay > 0) must have normal.y > 0; base cap (ay === 0) must have normal.y < 0
-        if (Math.abs(ay - by) < 1e-5 && Math.abs(ay - cy) < 1e-5) {
-          const ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
-          if ((ay > 1e-4 && ny <= 0) || (ay <= 1e-4 && ny >= 0)) {
+        // Horizontal cap triangle check: top terraces (az > 0) must have normal.z > 0; base cap (az === 0) must have normal.z < 0
+        if (Math.abs(az - bz) < 1e-5 && Math.abs(az - cz) < 1e-5) {
+          const nz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+          if ((az > 1e-4 && nz <= 0) || (az <= 1e-4 && nz >= 0)) {
             upsideDownCapTris++;
           }
         }
@@ -243,30 +243,30 @@ describe('curve3dBuilder', () => {
     const pos = geom.getAttribute('position');
     const col = geom.getAttribute('color');
 
-    const colorAtY = (targetY: number): [number, number, number] => {
+    const colorAtZ = (targetZ: number): [number, number, number] => {
       for (let i = 0; i < pos.count; i += 3) {
         if (
-          Math.abs(pos.getY(i) - targetY) < 1e-4 &&
-          Math.abs(pos.getY(i + 1) - targetY) < 1e-4 &&
-          Math.abs(pos.getY(i + 2) - targetY) < 1e-4
+          Math.abs(pos.getZ(i) - targetZ) < 1e-4 &&
+          Math.abs(pos.getZ(i + 1) - targetZ) < 1e-4 &&
+          Math.abs(pos.getZ(i + 2) - targetZ) < 1e-4
         ) {
           return [col.getX(i), col.getY(i), col.getZ(i)];
         }
       }
-      throw new Error(`No horizontal cap found at y=${targetY}`);
+      throw new Error(`No horizontal cap found at z=${targetZ}`);
     };
 
     const expectedHexes = [
-      0x22c55e, // y=2: green (base)
-      0x1c1e22, // y=4: black
-      0x1c1e22, // y=6: black
-      0x717680, // y=8: gray
-      0x717680, // y=10: gray
-      0x717680, // y=12: gray (outer rim)
+      0x22c55e, // z=2: green (base)
+      0x1c1e22, // z=4: black
+      0x1c1e22, // z=6: black
+      0x717680, // z=8: gray
+      0x717680, // z=10: gray
+      0x717680, // z=12: gray (outer rim)
     ];
     const heights = [2, 4, 6, 8, 10, 12];
     for (let idx = 0; idx < heights.length; idx++) {
-      const [r, g, b] = colorAtY(heights[idx]);
+      const [r, g, b] = colorAtZ(heights[idx]);
       const exp = new Color(expectedHexes[idx]);
       expect(r).toBeCloseTo(exp.r, 4);
       expect(g).toBeCloseTo(exp.g, 4);

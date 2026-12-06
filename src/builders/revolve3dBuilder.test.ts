@@ -6,7 +6,7 @@ function checkManifold(geom: ReturnType<typeof buildRevolveShellsGeometry>): {
   signedVolume6: number;
   unmatchedEdges: number;
   duplicateHalfEdges: number;
-  minY: number;
+  minZ: number;
 } {
   const pos = geom.getAttribute('position');
   const keyOf = (i: number): string =>
@@ -14,10 +14,10 @@ function checkManifold(geom: ReturnType<typeof buildRevolveShellsGeometry>): {
 
   const halfEdges = new Map<string, number>();
   let signedVolume6 = 0;
-  let minY = Infinity;
+  let minZ = Infinity;
 
   for (let i = 0; i < pos.count; i++) {
-    minY = Math.min(minY, pos.getY(i));
+    minZ = Math.min(minZ, pos.getZ(i));
   }
 
   for (let i = 0; i < pos.count; i += 3) {
@@ -51,11 +51,11 @@ function checkManifold(geom: ReturnType<typeof buildRevolveShellsGeometry>): {
     if (revCount !== count) unmatchedEdges++;
   }
 
-  return { signedVolume6, unmatchedEdges, duplicateHalfEdges, minY };
+  return { signedVolume6, unmatchedEdges, duplicateHalfEdges, minZ };
 }
 
 describe('revolve3dBuilder', () => {
-  it('builds a watertight 360-degree thin-walled shell sitting on y=0', () => {
+  it('builds a watertight 360-degree thin-walled shell sitting on z=0', () => {
     const box = {
       points: [
         [-1, -1] as [number, number],
@@ -69,16 +69,16 @@ describe('revolve3dBuilder', () => {
     const geom = buildRevolveShellsGeometry([{ level: 2, contour: box }], 10, 0, 1.0, 24);
     expect(geom.getAttribute('position').count).toBeGreaterThan(0);
 
-    const { signedVolume6, unmatchedEdges, duplicateHalfEdges, minY } = checkManifold(geom);
-    expect(minY).toBeCloseTo(0, 3);
+    const { signedVolume6, unmatchedEdges, duplicateHalfEdges, minZ } = checkManifold(geom);
+    expect(minZ).toBeCloseTo(0, 3);
     expect(signedVolume6).toBeGreaterThan(0);
     expect(duplicateHalfEdges).toBe(0);
     expect(unmatchedEdges).toBe(0);
 
-    // Front half (frontFace = true) is also watertight manifold sitting on y = 0
+    // Front half (frontFace = true) is also watertight manifold sitting on z = 0
     const frontGeom = buildRevolveShellsGeometry([{ level: 2, contour: box }], 10, 0, 1.0, 24, true);
     const frontCheck = checkManifold(frontGeom);
-    expect(frontCheck.minY).toBeCloseTo(0, 3);
+    expect(frontCheck.minZ).toBeCloseTo(0, 3);
     expect(frontCheck.signedVolume6).toBeGreaterThan(0);
     expect(frontCheck.duplicateHalfEdges).toBe(0);
     expect(frontCheck.unmatchedEdges).toBe(0);
@@ -90,8 +90,8 @@ describe('revolve3dBuilder', () => {
       const geom = buildRevolveShellsGeometry(stack, 50, -0.5, 1.0, 12);
       expect(geom.getAttribute('position').count).toBeGreaterThan(0);
 
-      const { signedVolume6, unmatchedEdges, duplicateHalfEdges, minY } = checkManifold(geom);
-      expect(minY).toBeCloseTo(0, 2);
+      const { signedVolume6, unmatchedEdges, duplicateHalfEdges, minZ } = checkManifold(geom);
+      expect(minZ).toBeCloseTo(0, 2);
       expect(signedVolume6).toBeGreaterThan(0);
       expect(duplicateHalfEdges, `lvl=${maxLvl} duplicateHalfEdges`).toBe(0);
       expect(unmatchedEdges, `lvl=${maxLvl} unmatchedEdges`).toBe(0);
@@ -106,28 +106,28 @@ describe('revolve3dBuilder', () => {
     const fullCheck = checkManifold(full);
     const greenCheck = checkManifold(greenOnly);
 
-    // Full stack sits on y=0; peeled green shell stays elevated inside its nested position
-    expect(fullCheck.minY).toBeCloseTo(0, 2);
-    expect(greenCheck.minY).toBeGreaterThan(2.0);
+    // Full stack sits on z=0; peeled green shell stays elevated inside its nested position
+    expect(fullCheck.minZ).toBeCloseTo(0, 2);
+    expect(greenCheck.minZ).toBeGreaterThan(2.0);
     expect(greenCheck.duplicateHalfEdges).toBe(0);
     expect(greenCheck.unmatchedEdges).toBe(0);
 
-    // Verify green shell has stair-step locking cuts (z goes negative on stepped plateaus)
+    // Verify green shell has stair-step locking cuts (y goes positive on stepped plateaus)
     const pos = greenOnly.getAttribute('position');
-    let minZ = Infinity;
-    let greenMaxY = -Infinity;
+    let maxY = -Infinity;
+    let greenMaxZ = -Infinity;
     for (let i = 0; i < pos.count; i++) {
-      minZ = Math.min(minZ, pos.getZ(i));
-      greenMaxY = Math.max(greenMaxY, pos.getY(i));
+      maxY = Math.max(maxY, pos.getY(i));
+      greenMaxZ = Math.max(greenMaxZ, pos.getZ(i));
     }
-    expect(minZ).toBeLessThan(-1.0);
+    expect(maxY).toBeGreaterThan(1.0);
 
     // Top pivot spikes nest strictly inside each outer layer with clearance
     const fullPos = full.getAttribute('position');
-    let fullMaxY = -Infinity;
+    let fullMaxZ = -Infinity;
     for (let i = 0; i < fullPos.count; i++) {
-      fullMaxY = Math.max(fullMaxY, fullPos.getY(i));
+      fullMaxZ = Math.max(fullMaxZ, fullPos.getZ(i));
     }
-    expect(greenMaxY).toBeLessThan(fullMaxY - 2.0);
+    expect(greenMaxZ).toBeLessThan(fullMaxZ - 2.0);
   });
 });

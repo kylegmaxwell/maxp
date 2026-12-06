@@ -47,11 +47,11 @@ describe('band3dBuilder', () => {
     const pos = geom.getAttribute('position');
     expect(pos.count).toBeGreaterThan(0);
 
-    const yValues = new Set<number>();
+    const zValues = new Set<number>();
     for (let i = 0; i < pos.count; i++) {
-      yValues.add(Math.round(pos.getY(i) * 1e5) / 1e5);
+      zValues.add(Math.round(pos.getZ(i) * 1e5) / 1e5);
     }
-    expect([...yValues].sort((a, b) => a - b)).toEqual([0, 2]);
+    expect([...zValues].sort((a, b) => a - b)).toEqual([0, 2]);
 
     // Colors match mesh (innermost=green, outward=black, gray) while skipping the
     // smaller-iteration black band (middle, layerIndex=2)
@@ -110,9 +110,9 @@ describe('band3dBuilder', () => {
         signedVolume6 +=
           ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx);
 
-        if (Math.abs(ay - by) < 1e-5 && Math.abs(ay - cy) < 1e-5) {
-          const ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
-          if ((ay > 1e-4 && ny <= 0) || (ay <= 1e-4 && ny >= 0)) {
+        if (Math.abs(az - bz) < 1e-5 && Math.abs(az - cz) < 1e-5) {
+          const nz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+          if ((az > 1e-4 && nz <= 0) || (az <= 1e-4 && nz >= 0)) {
             upsideDownCapTris++;
           }
         }

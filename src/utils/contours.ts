@@ -14,8 +14,8 @@ export function levelToDepth(level: number): number {
 
 /**
  * Convert a 2D complex-plane contour (`[re, im]` in `[-2, 2]^2`) at `level`
- * into flat 3D metric `[x, y, z]` coordinates (in mm) with `x = (re - centerRe) * mmPerUnit`,
- * `z = im * mmPerUnit`, and `y = baseHeight - levelToDepth(level) * heightScale`.
+ * into flat 3D Z-up metric `[x, y, z]` coordinates (in mm) with `x = (re - centerRe) * mmPerUnit`,
+ * `y = -im * mmPerUnit`, and `z = baseHeight - levelToDepth(level) * heightScale`.
  */
 export function contourToPositions(
   contour: Contour,
@@ -27,13 +27,13 @@ export function contourToPositions(
 ): Float32Array {
   const pts = contour.points;
   const out = new Float32Array(pts.length * 3);
-  const y = baseHeight - levelToDepth(level) * heightScale;
+  const z = baseHeight - levelToDepth(level) * heightScale;
   for (let i = 0; i < pts.length; i++) {
     const [re, im] = pts[i];
     const j = i * 3;
     out[j] = (re - centerRe) * mmPerUnit;
-    out[j + 1] = y;
-    out[j + 2] = im * mmPerUnit;
+    out[j + 1] = -im * mmPerUnit;
+    out[j + 2] = z;
   }
   return out;
 }
@@ -309,15 +309,15 @@ export function pushTri(
 }
 
 /**
- * Triangulate a horizontal 2D polygon `outer` with optional `holes` at height `y`
- * and append the cap triangles to `positions` and `colors`.
+ * Triangulate a horizontal 2D polygon `outer` with optional `holes` at height `z`
+ * and append the Z-up cap triangles to `positions` and `colors`.
  */
 export function addCap(
   positions: number[],
   colors: number[],
   outer: Vector2[],
   holes: Vector2[][],
-  y: number,
+  z: number,
   rgb: [number, number, number],
   flip: boolean,
 ): void {
@@ -376,20 +376,20 @@ export function addCap(
     const vb = allPts[ib];
     const vc = allPts[ic];
     if (flip) {
-      pushTri(positions, colors, va.x, y, va.y, vc.x, y, vc.y, vb.x, y, vb.y, r, g, b);
+      pushTri(positions, colors, va.x, -va.y, z, vc.x, -vc.y, z, vb.x, -vb.y, z, r, g, b);
     } else {
-      pushTri(positions, colors, va.x, y, va.y, vb.x, y, vb.y, vc.x, y, vc.y, r, g, b);
+      pushTri(positions, colors, va.x, -va.y, z, vb.x, -vb.y, z, vc.x, -vc.y, z, r, g, b);
     }
   }
 }
 
-/** Extrude a closed 2D polygon `pts` into vertical wall quads between `yTop` and `yBot`. */
+/** Extrude a closed 2D polygon `pts` into vertical Z-up wall quads between `zTop` and `zBot`. */
 export function addWall(
   positions: number[],
   colors: number[],
   pts: ReadonlyArray<Vector2>,
-  yTop: number,
-  yBot: number,
+  zTop: number,
+  zBot: number,
   rgb: [number, number, number],
   flip = false,
 ): void {
@@ -399,11 +399,11 @@ export function addWall(
     const p0 = pts[i];
     const p1 = pts[(i + 1) % n];
     if (flip) {
-      pushTri(positions, colors, p0.x, yTop, p0.y, p1.x, yBot, p1.y, p1.x, yTop, p1.y, r, g, b);
-      pushTri(positions, colors, p0.x, yTop, p0.y, p0.x, yBot, p0.y, p1.x, yBot, p1.y, r, g, b);
+      pushTri(positions, colors, p0.x, -p0.y, zTop, p1.x, -p1.y, zBot, p1.x, -p1.y, zTop, r, g, b);
+      pushTri(positions, colors, p0.x, -p0.y, zTop, p0.x, -p0.y, zBot, p1.x, -p1.y, zBot, r, g, b);
     } else {
-      pushTri(positions, colors, p0.x, yTop, p0.y, p1.x, yTop, p1.y, p1.x, yBot, p1.y, r, g, b);
-      pushTri(positions, colors, p0.x, yTop, p0.y, p1.x, yBot, p1.y, p0.x, yBot, p0.y, r, g, b);
+      pushTri(positions, colors, p0.x, -p0.y, zTop, p1.x, -p1.y, zTop, p1.x, -p1.y, zBot, r, g, b);
+      pushTri(positions, colors, p0.x, -p0.y, zTop, p1.x, -p1.y, zBot, p0.x, -p0.y, zBot, r, g, b);
     }
   }
 }

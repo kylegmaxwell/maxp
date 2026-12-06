@@ -80,18 +80,18 @@ export function createPrintMesh(
 }
 
 /**
- * Create a Three.js metric reference group (`1 unit = 1 mm`) with:
- * - A `180 x 180 mm` Bambu A1 mini build plate (`y in [-1.2, 0]`) with front cutout notch
+ * Create a Three.js metric reference group (`1 unit = 1 mm`, Z-up) with:
+ * - A `180 x 180 mm` Bambu A1 mini build plate (`z in [-1.2, 0]`) with front cutout notch
  *   and front L-shaped calibration test print lines
- * - A `180 x 180 mm` grid with `10 mm` divisions on `y = 0.05`
- * - Colored `+X` (Re), `+Y` (Height), and `+Z` (Im) axis lines
+ * - A `180 x 180 mm` grid with `10 mm` divisions on `z = 0.05`
+ * - Colored `+X` (Re), `+Z` (Height), and `-Y` (Im) axis lines
  * - A scale-reference US Quarter (`24.26 mm` diameter x `1.75 mm` thick) at the front-right corner
  */
 export function createReferenceAxes(): Group {
   const group = new Group();
   const half = BUILD_PLATE_SIZE_MM / 2; // 90 mm
 
-  // Build plate shape in (x, -z) with rounded corners, rear wiper tab, and front notch cutout
+  // Build plate shape in (x, y) with rear wiper tab and front notch cutout at y = -half
   const plateShape = new Shape();
   const notchHalf = 28;
   const notchDepth = 4;
@@ -114,9 +114,8 @@ export function createReferenceAxes(): Group {
     depth: 1.2,
     bevelEnabled: false,
   });
-  // Rotate from XY extrusion into XZ plane with top face at y = 0 and bottom at y = -1.2
-  plateGeom.rotateX(-Math.PI / 2);
-  plateGeom.translate(0, -1.2, 0);
+  // ExtrudeGeometry extrudes in XY along +Z; shift down so top face sits at z = 0 and bottom at z = -1.2
+  plateGeom.translate(0, 0, -1.2);
 
   const plateMat = new MeshPhysicalMaterial({
     color: 0xCCCCCC,
@@ -127,7 +126,7 @@ export function createReferenceAxes(): Group {
   plateMesh.receiveShadow = true;
   group.add(plateMesh);
 
-  // Front calibration test print / purge lines (along z = +82..84 mm near the front cutout)
+  // Front calibration test print / purge lines (along y = -83..-81 mm near the front cutout)
   const makeTestLine = (pts: number[], color: number): Line => {
     const geom = new BufferGeometry();
     geom.setAttribute('position', new BufferAttribute(new Float32Array(pts), 3));
@@ -135,27 +134,28 @@ export function createReferenceAxes(): Group {
   };
   group.add(
     makeTestLine(
-      [-75, 0.12, 83, -32, 0.12, 83, -32, 0.12, 81, -70, 0.12, 81],
+      [-75, -83, 0.12, -32, -83, 0.12, -32, -81, 0.12, -70, -81, 0.12],
       0x22c55e,
     ),
   );
 
-  // 180 x 180 mm grid with 10 mm squares
+  // 180 x 180 mm grid with 10 mm squares on XY plane at z = 0.05
   const grid = new GridHelper(BUILD_PLATE_SIZE_MM, 18, 0x4b5563, 0x6b7280);
-  grid.position.y = 0.05;
+  grid.rotateX(Math.PI / 2);
+  grid.position.z = 0.05;
   group.add(grid);
 
   const makeAxisLine = (end: [number, number, number], color: number): Line => {
     const geom = new BufferGeometry();
-    geom.setAttribute('position', new BufferAttribute(new Float32Array([0, 0.1, 0, ...end]), 3));
+    geom.setAttribute('position', new BufferAttribute(new Float32Array([0, 0, 0.1, ...end]), 3));
     const mat = new LineBasicMaterial({ color });
     return new Line(geom, mat);
   };
 
-  // +X = Re (red), +Y = Height (green), +Z = Im (blue)
-  group.add(makeAxisLine([half + 8, 0.1, 0], 0xff5555));
-  group.add(makeAxisLine([0, DEFAULT_AXIS_HEIGHT, 0], 0x55dd77));
-  group.add(makeAxisLine([0, 0.1, half + 8], 0x5599ff));
+  // +X = Re (red), +Z = Height (green), -Y = Im (blue)
+  group.add(makeAxisLine([half + 8, 0, 0.1], 0xff5555));
+  group.add(makeAxisLine([0, 0, DEFAULT_AXIS_HEIGHT], 0x55dd77));
+  group.add(makeAxisLine([0, -(half + 8), 0.1], 0x5599ff));
 
   // US Quarter scale reference (24.26 mm diameter x 1.75 mm thick) on front-right corner
   const quarterGeom = new CylinderGeometry(
@@ -164,13 +164,14 @@ export function createReferenceAxes(): Group {
     QUARTER_THICKNESS_MM,
     48,
   );
+  quarterGeom.rotateX(Math.PI / 2);
   const quarterMat = new MeshPhysicalMaterial({
     color: 0xd4d8de,
     roughness: 0.35,
     metalness: 0.85,
   });
   const quarterMesh = new Mesh(quarterGeom, quarterMat);
-  quarterMesh.position.set(68, QUARTER_THICKNESS_MM / 2, 68);
+  quarterMesh.position.set(68, -68, QUARTER_THICKNESS_MM / 2);
   quarterMesh.castShadow = true;
   quarterMesh.receiveShadow = true;
   group.add(quarterMesh);
@@ -197,7 +198,8 @@ export class PrintableScene {
     this.scene.background = new Color(0x14161c);
 
     this.camera = new PerspectiveCamera(45, 1, 1, 2000);
-    this.camera.position.set(145, 135, 185);
+    this.camera.up.set(0, 0, 1);
+    this.camera.position.set(145, -185, 135);
 
     this.renderer = new WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -209,7 +211,7 @@ export class PrintableScene {
     pmrem.dispose();
 
     this.controls = new OrbitControls(this.camera, canvas);
-    this.controls.target.set(0, 10, 0);
+    this.controls.target.set(0, 0, 10);
     this.controls.update();
     this.controls.addEventListener('change', () => this.render());
 
@@ -217,7 +219,7 @@ export class PrintableScene {
 
     const ambient = new AmbientLight(0xffffff, 0.35);
     const keyLight = new DirectionalLight(0xffffff, 1.3);
-    keyLight.position.set(180, 130, 180);
+    keyLight.position.set(180, -180, 130);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(2048, 2048);
     keyLight.shadow.camera.left = -110;
@@ -228,7 +230,7 @@ export class PrintableScene {
     keyLight.shadow.camera.far = 600;
     keyLight.shadow.bias = -0.0005;
     const fillLight = new DirectionalLight(0x88bbff, 0.3);
-    fillLight.position.set(-160, 120, -120);
+    fillLight.position.set(-160, 120, 120);
     this.scene.add(ambient, keyLight, fillLight);
 
     this.contentGroup = new Group();
