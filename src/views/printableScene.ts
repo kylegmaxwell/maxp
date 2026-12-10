@@ -1,5 +1,6 @@
 import {
   AmbientLight,
+  AxesHelper,
   BufferAttribute,
   BufferGeometry,
   Color,
@@ -145,17 +146,9 @@ export function createReferenceAxes(): Group {
   grid.position.z = 0.05;
   group.add(grid);
 
-  const makeAxisLine = (end: [number, number, number], color: number): Line => {
-    const geom = new BufferGeometry();
-    geom.setAttribute('position', new BufferAttribute(new Float32Array([0, 0, 0.1, ...end]), 3));
-    const mat = new LineBasicMaterial({ color });
-    return new Line(geom, mat);
-  };
-
-  // +X = Re (red), +Z = Height (green), -Y = Im (blue)
-  group.add(makeAxisLine([half + 8, 0, 0.1], 0xff5555));
-  group.add(makeAxisLine([0, 0, DEFAULT_AXIS_HEIGHT], 0x55dd77));
-  group.add(makeAxisLine([0, -(half + 8), 0.1], 0x5599ff));
+  const axes = new AxesHelper(half + 8);
+  axes.position.z = 0.1;
+  group.add(axes);
 
   // US Quarter scale reference (24.26 mm diameter x 1.75 mm thick) on front-right corner
   const quarterGeom = new CylinderGeometry(

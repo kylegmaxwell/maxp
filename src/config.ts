@@ -8,6 +8,7 @@ export const MODES = [
   'linebrot',
   'vectorbrot',
   'lid',
+  'clip',
 ] as const;
 export type Mode = (typeof MODES)[number];
 
@@ -21,6 +22,11 @@ export interface AppParams {
   peel: number;
   lidInnerDiameter: number;
   lidLipHeight: number;
+  clipExtrudeDepth: number;
+  clipBoxWidth: number;
+  clipSlotWidth: number;
+  clipCrossWidth: number;
+  clipClearance: number;
   iter: number;
   level: number;
   res: number;
@@ -31,12 +37,17 @@ export interface AppParams {
 
 /** Initial GUI and render state. */
 export const DEFAULT_PARAMS: AppParams = {
-  mode: 'mandelbrot-mesh',
+  mode: 'clip',
   wireframe: false,
   frontFace: false,
   peel: 0,
   lidInnerDiameter: 75.5,
   lidLipHeight: 10,
+  clipExtrudeDepth: 25.0,
+  clipBoxWidth: 23.5,
+  clipSlotWidth: 1.7,
+  clipCrossWidth: 8.0,
+  clipClearance: 0.2,
   iter: 90,
   level: 15,
   res: 1,
