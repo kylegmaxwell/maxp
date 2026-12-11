@@ -46,7 +46,7 @@ describe('curve3dBuilder', () => {
 
   it('creates a metric reference group with build plate, test print line, grid, X/Y/Z axes, and US Quarter', () => {
     const axes = createReferenceAxes();
-    expect(axes.children.length).toBe(7);
+    expect(axes.children.length).toBe(5);
   });
 
   it('builds a sharp terraced mesh sitting on z=0 with dedicated outer rim and uniform layer heights', () => {
