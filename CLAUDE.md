@@ -17,8 +17,11 @@ tsconfig.json
 src/
   main.ts         # App entry, GUI, playback, and canvas wiring
   algorithms/     # Mandelbrot, Buddhabrot, particles, vector field, Marching Squares
-  views/          # 2D canvas views (GridView, ParticleView, PathView, LevelView) & 3D (Curve3DView)
+  builders/       # 3D geometry builders
+  plugins/        # ModelPlugin interface, built-in plugins (lid, clip), and registry (auto-discovers projects/*/index.ts)
+  views/          # 2D canvas views (GridView, ParticleView, PathView, LevelView) & 3D (PrintableScene)
   math/           # Curve/spline helpers
+projects/         # Optional git-ignored local model plugins (projects/<name>/index.ts)
 docs/             # Project notes, setup, and ideas (PROJECT.md, IDEAS.md, WINDOWS.md)
 dist/             # build output (not committed)
 ```

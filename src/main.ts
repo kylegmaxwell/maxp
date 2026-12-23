@@ -3,18 +3,17 @@ import { BuddhabrotGrid } from './algorithms/buddhabrot';
 import { MandelbrotGrid } from './algorithms/mandelbrot';
 import {
   DEFAULT_PARAMS,
+  FRACTAL_MODES,
   MAX_ITER,
-  MODES,
   type AppParams,
-  type Mode,
 } from './config';
 import { downloadGeometrySTL, type STLResult } from './utils/stl';
 import { getLoadedManifold, getManifold } from './utils/manifold';
 import { band3dBuilder } from './builders/band3dBuilder';
 import { curves3dBuilder, mesh3dBuilder } from './builders/curve3dBuilder';
 import type { FractalLevelParams } from './builders/levelStack';
-import { clip3dBuilder, drawClipPreview2D, type ClipParams } from './builders/clip3dBuilder';
-import { lid3dBuilder, drawLidPreview2D, type LidParams } from './builders/lid3dBuilder';
+import { createDefaultPluginParams, type ModelParams } from './plugins/modelPlugin';
+import { getModelPlugin, MODEL_PLUGINS } from './plugins/registry';
 import { revolve3dBuilder } from './builders/revolve3dBuilder';
 import { GridView } from './views/gridView';
 import { LevelView } from './views/levelView';
@@ -39,22 +38,10 @@ function getFractalLevelParams(): FractalLevelParams {
   };
 }
 
-function getLidParams(): LidParams {
-  return {
-    innerDiameter: params.lidInnerDiameter,
-    lipHeight: params.lidLipHeight,
-  };
-}
-
-function getClipParams(): ClipParams {
-  return {
-    extrudeDepth: params.clipExtrudeDepth,
-    boxWidth: params.clipBoxWidth,
-    slotWidth: params.clipSlotWidth,
-    crossWidth: params.clipCrossWidth,
-    clearance: params.clipClearance,
-  };
-}
+const pluginParams = new Map<string, ModelParams>(
+  MODEL_PLUGINS.map((plugin) => [plugin.id, createDefaultPluginParams(plugin)]),
+);
+const allModes = [...FRACTAL_MODES, ...MODEL_PLUGINS.map((plugin) => plugin.id)];
 // Offscreen buffer holding the latest base fractal render so dragging the trace
 // overlay composites at 60fps without re-running the underlying simulation.
 const baseCanvas = document.createElement('canvas');
@@ -65,7 +52,7 @@ let tracePoint: [number, number] | null = null;
 let traceEnd: [number, number] | null = null;
 let trace: PathView | LineTraceView | LevelView | null = null;
 
-function isMandelbrotMode(mode: Mode): boolean {
+function isMandelbrotMode(mode: string): boolean {
   return (
     mode === 'mandelbrot-mesh' ||
     mode === 'mandelbrot-revolve' ||
@@ -74,15 +61,15 @@ function isMandelbrotMode(mode: Mode): boolean {
   );
 }
 
-function isStatic3DMode(mode: Mode): boolean {
-  return mode === 'lid' || mode === 'clip';
+function isStatic3DMode(mode: string): boolean {
+  return getModelPlugin(mode) !== undefined;
 }
 
-function has3DView(mode: Mode): boolean {
+function has3DView(mode: string): boolean {
   return isStatic3DMode(mode) || isMandelbrotMode(mode);
 }
 
-function isLineMode(mode: Mode): boolean {
+function isLineMode(mode: string): boolean {
   return mode === 'linebrot' || mode === 'vectorbrot';
 }
 
@@ -121,11 +108,9 @@ function createTrace(width: number, height: number): PathView | LineTraceView | 
   return null;
 }
 
-function createRenderable(mode: Mode, size: number): Renderable | null {
+function createRenderable(mode: string, size: number): Renderable | null {
+  if (isStatic3DMode(mode)) return null;
   switch (mode) {
-    case 'lid':
-    case 'clip':
-      return null;
     case 'mandelbrot-mesh':
     case 'mandelbrot-revolve':
     case 'mandelbrot-bands':
@@ -139,28 +124,29 @@ function createRenderable(mode: Mode, size: number): Renderable | null {
       return new ParticleView(size, size, params.iter, 'trails');
     case 'vectorbrot':
       return new ParticleView(size, size, params.iter, 'vectors');
+    default:
+      return null;
   }
 }
 
 function composeFrame(): void {
-  if (params.mode === 'lid') {
-    const lid = getLidParams();
-    drawLidPreview2D(ctx, canvas.width, canvas.height, lid);
+  const plugin = getModelPlugin(params.mode);
+  if (plugin) {
+    const p = pluginParams.get(plugin.id)!;
+    if (plugin.drawPreview2D) {
+      plugin.drawPreview2D(ctx, canvas.width, canvas.height, p);
+    } else {
+      ctx.fillStyle = '#0f1115';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
     if (!getLoadedManifold()) {
       void getManifold().then(() => composeFrame());
       return;
     }
-    const contentKey = `lid:${lid.innerDiameter}:${lid.lipHeight}`;
-    printableScene.setContent(contentKey, () => lid3dBuilder.buildObjects(lid, params.wireframe));
-  } else if (params.mode === 'clip') {
-    const clip = getClipParams();
-    drawClipPreview2D(ctx, canvas.width, canvas.height, clip);
-    if (!getLoadedManifold()) {
-      void getManifold().then(() => composeFrame());
-      return;
-    }
-    const contentKey = `clip:${clip.extrudeDepth}:${clip.boxWidth}:${clip.slotWidth}:${clip.crossWidth}:${clip.clearance}`;
-    printableScene.setContent(contentKey, () => clip3dBuilder.buildObjects(clip, params.wireframe));
+    const contentKey = plugin.contentKey
+      ? plugin.contentKey(p)
+      : `${plugin.id}:${JSON.stringify(p)}`;
+    printableScene.setContent(contentKey, () => plugin.buildObjects(p, params.wireframe));
   } else {
     ctx.drawImage(baseCanvas, 0, 0);
     if (trace) {
@@ -287,7 +273,7 @@ gui.domElement.style.left = '50%';
 gui.domElement.style.right = 'auto';
 gui.domElement.style.transform = 'translateX(-50%)';
 gui.close();
-gui.add(params, 'mode', [...MODES]).onChange(() => {
+gui.add(params, 'mode', allModes).onChange(() => {
   syncGuiVisibility();
   rebuild();
 });
@@ -329,41 +315,45 @@ const frontFaceController = folder3d.add(params, 'frontFace').onChange(composeFr
 const peelController = folder3d
   .add(params, 'peel', 0, 2, 1)
   .onChange((n: number) => printableScene.setPeel(n));
-const lidFolder = folder3d.addFolder('Lid');
-lidFolder.add(params, 'lidInnerDiameter', 40, 120, 0.5).name('innerDiameter (mm)').onChange(composeFrame);
-lidFolder.add(params, 'lidLipHeight', 4, 25, 0.5).name('lipHeight (mm)').onChange(composeFrame);
-const clipFolder = folder3d.addFolder('Clip');
-clipFolder.add(params, 'clipExtrudeDepth', 4, 40, 0.5).name('extrudeDepth (mm)').onChange(composeFrame);
-clipFolder.add(params, 'clipBoxWidth', 10, 35, 0.5).name('boxWidth (mm)').onChange(composeFrame);
-clipFolder.add(params, 'clipSlotWidth', 1.0, 4.0, 0.1).name('slotWidth (mm)').onChange(composeFrame);
-clipFolder.add(params, 'clipCrossWidth', 1.0, 14.0, 0.1).name('crossWidth (mm)').onChange(composeFrame);
-clipFolder.add(params, 'clipClearance', 0.0, 0.6, 0.05).name('clearance/side (mm)').onChange(composeFrame);
+const pluginFolders = new Map<string, GUI>();
+for (const plugin of MODEL_PLUGINS) {
+  const folder = folder3d.addFolder(plugin.label);
+  const p = pluginParams.get(plugin.id)!;
+  for (const def of plugin.params) {
+    const ctrl =
+      def.type === 'number'
+        ? folder
+            .add(p as Record<string, number>, def.key, def.min, def.max, def.step)
+            .onChange(composeFrame)
+        : folder.add(p as Record<string, boolean>, def.key).onChange(composeFrame);
+    if (def.label) ctrl.name(def.label);
+  }
+  pluginFolders.set(plugin.id, folder);
+}
 const exportSTLController = folder3d.add(
   {
     exportSTL: () => {
       const fractal = getFractalLevelParams();
       let stl: STLResult | null = null;
       let filename = '';
-      switch (params.mode) {
-        case 'mandelbrot-bands':
-          stl = band3dBuilder.buildSTLGeometry(fractal, params.peel);
-          break;
-        case 'mandelbrot-revolve':
-          stl = revolve3dBuilder.buildSTLGeometry(fractal, params.frontFace, params.peel);
-          break;
-        case 'mandelbrot-mesh':
-          stl = mesh3dBuilder.buildSTLGeometry(fractal, params.peel);
-          break;
-        case 'lid':
-          stl = lid3dBuilder.buildSTLGeometry(getLidParams());
-          filename = stl ? `${stl.filenamePrefix}.stl` : '';
-          break;
-        case 'clip':
-          stl = clip3dBuilder.buildSTLGeometry(getClipParams());
-          filename = stl ? `${stl.filenamePrefix}.stl` : '';
-          break;
-        default:
-          break;
+      const plugin = getModelPlugin(params.mode);
+      if (plugin?.buildSTLGeometry) {
+        stl = plugin.buildSTLGeometry(pluginParams.get(plugin.id)!);
+        filename = stl ? `${stl.filenamePrefix}.stl` : '';
+      } else {
+        switch (params.mode) {
+          case 'mandelbrot-bands':
+            stl = band3dBuilder.buildSTLGeometry(fractal, params.peel);
+            break;
+          case 'mandelbrot-revolve':
+            stl = revolve3dBuilder.buildSTLGeometry(fractal, params.frontFace, params.peel);
+            break;
+          case 'mandelbrot-mesh':
+            stl = mesh3dBuilder.buildSTLGeometry(fractal, params.peel);
+            break;
+          default:
+            break;
+        }
       }
       if (!stl) return;
       downloadGeometrySTL(
@@ -393,9 +383,8 @@ playbackFolder.add(
 playbackFolder.add(params, 'fps', 1, 60, 1);
 
 function syncGuiVisibility(): void {
-  const isLid = params.mode === 'lid';
-  const isClip = params.mode === 'clip';
-  const isStatic3D = isStatic3DMode(params.mode);
+  const plugin = getModelPlugin(params.mode);
+  const isStatic3D = plugin !== undefined;
   const lineMode = isLineMode(params.mode);
   const hasMesh =
     isStatic3D ||
@@ -413,14 +402,17 @@ function syncGuiVisibility(): void {
   folder3d.show(has3DView(params.mode));
   wireframeController.show(hasMesh);
   frontFaceController.show(params.mode === 'mandelbrot-revolve');
-  exportSTLController.show(hasMesh);
+  exportSTLController.show(
+    plugin ? plugin.buildSTLGeometry !== undefined : hasMesh,
+  );
   peelController.show(
     params.mode === 'mandelbrot-curves' ||
       params.mode === 'mandelbrot-bands' ||
       params.mode === 'mandelbrot-revolve',
   );
-  lidFolder.show(isLid);
-  clipFolder.show(isClip);
+  for (const [id, folder] of pluginFolders) {
+    folder.show(id === params.mode);
+  }
 }
 
 syncGuiVisibility();

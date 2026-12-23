@@ -28,3 +28,12 @@ The 3D viewport (`Curve3DView`) supports two `view3d` modes:
 - **Level-Set Contours:** `smoothEscape` + Marching Squares extract closed contour islands at fractional or integer escape levels for both 2D overlays and 3D terrace stacks (`2..5` in steps of `1`, then `>5` in steps of `10`).
 - **2D Compositing (`src/main.ts`, `src/views/`):** Base fractal output renders onto an offscreen `baseCanvas` via `Renderable.render(ctx)`. Pointer drags update only the overlay (`LevelView` or `PathView`) and re-composite onto `#canvas` at 60 fps without re-running the base simulation.
 - **3D Scene (`Curve3DView`):** Rebuilds 3D geometry from the active level stack (`2 .. maxLevel`) and exports binary STL rotated to Z-up for 3D slicers.
+
+---
+
+## Custom Model Plugins
+
+Static 3D models are registered through `ModelPlugin` (`src/plugins/modelPlugin.ts`) and collected in `src/plugins/registry.ts`:
+- Built-in models (`lid`, `clip`) live in `src/plugins/` (`lidPlugin.ts`, `clipPlugin.ts`) and are registered in `src/plugins/registry.ts`.
+- Local models placed at `projects/<name>/index.ts` (git-ignored) are auto-discovered via Vite's `import.meta.glob` and automatically added to the mode dropdown, `3D` GUI folders/controls, 2D preview canvas, and STL export. When `projects/` is absent, discovery resolves to an empty set.
+- Export a `defineModelPlugin(...)` as `default` (or named `plugin`) with `id`, `label`, `params`, `buildObjects`, and optional `drawPreview2D`, `buildSTLGeometry`, and `contentKey`.

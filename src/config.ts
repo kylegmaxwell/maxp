@@ -1,4 +1,4 @@
-export const MODES = [
+export const FRACTAL_MODES = [
   'mandelbrot-mesh',
   'mandelbrot-revolve',
   'mandelbrot-bands',
@@ -7,26 +7,17 @@ export const MODES = [
   'partibrot',
   'linebrot',
   'vectorbrot',
-  'lid',
-  'clip',
 ] as const;
-export type Mode = (typeof MODES)[number];
+export type FractalMode = (typeof FRACTAL_MODES)[number];
 
 /** Playback stops when the iteration count reaches this. */
 export const MAX_ITER = 500;
 
 export interface AppParams {
-  mode: Mode;
+  mode: string;
   wireframe: boolean;
   frontFace: boolean;
   peel: number;
-  lidInnerDiameter: number;
-  lidLipHeight: number;
-  clipExtrudeDepth: number;
-  clipBoxWidth: number;
-  clipSlotWidth: number;
-  clipCrossWidth: number;
-  clipClearance: number;
   iter: number;
   level: number;
   res: number;
@@ -41,13 +32,6 @@ export const DEFAULT_PARAMS: AppParams = {
   wireframe: false,
   frontFace: false,
   peel: 0,
-  lidInnerDiameter: 75.5,
-  lidLipHeight: 10,
-  clipExtrudeDepth: 25.0,
-  clipBoxWidth: 23.5,
-  clipSlotWidth: 1.7,
-  clipCrossWidth: 8.0,
-  clipClearance: 0.2,
   iter: 90,
   level: 15,
   res: 1,
