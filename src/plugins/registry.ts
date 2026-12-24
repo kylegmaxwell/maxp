@@ -1,4 +1,5 @@
 import { clipPlugin } from './clipPlugin';
+import { headbandPlugin } from './headbandPlugin';
 import { lidPlugin } from './lidPlugin';
 import type { ModelParams, ModelPlugin } from './modelPlugin';
 
@@ -21,6 +22,7 @@ const localPlugins: ModelPlugin<ModelParams>[] = Object.values(localModules)
 export const MODEL_PLUGINS: readonly ModelPlugin<ModelParams>[] = [
   lidPlugin as unknown as ModelPlugin<ModelParams>,
   clipPlugin as unknown as ModelPlugin<ModelParams>,
+  headbandPlugin as unknown as ModelPlugin<ModelParams>,
   ...localPlugins,
 ];
 
