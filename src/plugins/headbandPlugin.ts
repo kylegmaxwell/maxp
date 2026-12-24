@@ -2,7 +2,7 @@ import {
   drawHeadbandExamplePreview2D,
   headbandExample3dBuilder,
   type HeadbandExampleParams,
-} from '../builders/headband3dBuilder';
+} from '../builders/headbandExample3dBuilder';
 import { defineModelPlugin, type ModelParams } from './modelPlugin';
 
 export const headbandPlugin = defineModelPlugin<HeadbandExampleParams & ModelParams>({

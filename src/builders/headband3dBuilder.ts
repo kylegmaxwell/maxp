@@ -1,8 +1,5 @@
 import type { CrossSection, Manifold, ManifoldToplevel } from 'manifold-3d';
-import type { BufferGeometry, Object3D } from 'three';
-import { getLoadedManifold, manifoldToBufferGeometry } from '../utils/manifold';
-import type { STLResult } from '../utils/stl';
-import { createPrintMesh } from '../views/printableScene';
+import { getLoadedManifold } from '../utils/manifold';
 
 export type Point2D = [number, number];
 
@@ -13,13 +10,6 @@ export interface HeadbandBaseParams {
   clearanceMm: number;
   comfortTeeth: boolean;
   assembled: boolean;
-}
-
-export interface HeadbandExampleParams extends HeadbandBaseParams {
-  topperHeightMm: number;
-  springHeightMm: number;
-  springLengthMm: number;
-  badgeRadiusMm: number;
 }
 
 /** Shared single-print preview colors. */
@@ -677,176 +667,37 @@ export function drawHeadbandPreview2D(
   );
 }
 
+export interface SaddleSpringOptions extends ZSpringOptions {
+  /** Horizontal offset on the saddle (`[-SOCKET_HALF_NECK_MM, +SOCKET_HALF_NECK_MM]`). Defaults to `0`. */
+  startX?: number;
+  /** Y anchor inside the saddle (which spans `y = 0..2.8`). Defaults to `2.2`. */
+  startY?: number;
+  /** Lateral swing width of the zig-zag. Defaults to `DEFAULT_SPRING_SWING_MM`. */
+  swingMm?: number;
+  /** Which side the first zig-zag segment swings toward. Defaults to `1`. */
+  flipSign?: 1 | -1;
+}
+
 /**
- * Built-in example topper: 1 centered full-segment Z-spring + a simple daisy flower
- * (8 oval petals + raised center button).
+ * Build a Z-spring anchored on the standard topper saddle (`buildTopperSaddleCrossSection`)
+ * and extending to `topSurf`. Works for single centered springs or multiple splayed/angled springs.
  */
-function buildSingleSpringDaisyTopper(
+export function buildSpringFromSaddle(
   wasm: ManifoldToplevel,
-  params: HeadbandExampleParams,
-): TopperBuildResult {
-  const { CrossSection } = wasm;
-  const bandH = Math.max(4, params.bandHeightMm);
-  const topperH = Math.max(2.0, params.topperHeightMm);
-  const springH = Math.max(1.2, Math.min(topperH, params.springHeightMm));
-  const outerR = Math.max(8, params.badgeRadiusMm);
-
-  const flowerCenterY = params.springLengthMm + outerR * 0.85;
-  const petalCount = 8;
-  const petalLen = outerR * 0.62;
-  const petalW = outerR * 0.36;
-  const petalOffset = outerR * 0.48;
-
-  let daisyCross: CrossSection | null = null;
-  for (let i = 0; i < petalCount; i++) {
-    const angleDeg = (i * 360) / petalCount;
-    const petal = CrossSection.circle(petalLen / 2, 16)
-      .scale([petalW / petalLen, 1.0])
-      .translate([0, petalOffset])
-      .rotate(angleDeg)
-      .translate([0, flowerCenterY]);
-    const next: CrossSection = daisyCross ? daisyCross.add(petal) : petal;
-    if (daisyCross) {
-      daisyCross.delete();
-      petal.delete();
-    }
-    daisyCross = next;
-  }
-
-  const centerR = outerR * 0.34;
-  const centerCross = CrossSection.circle(centerR, 24).translate([0, flowerCenterY]);
-  const fullDaisy = daisyCross!.add(centerCross);
-  daisyCross!.delete();
-
-  const saddleCross = buildTopperSaddleCrossSection(wasm);
-
-  const botSurf: Point2D = [0, 2.2];
-  const topSurf: Point2D = [0, params.springLengthMm];
-  const springCs = buildFullSegmentZSpring(
-    wasm,
-    botSurf,
-    topSurf,
-    [0, 1],
-    DEFAULT_SPRING_SWING_MM,
-    1,
-  );
-
-  const baseThick = saddleCross.add(fullDaisy);
-  const rawThin = baseThick.add(springCs);
-  springCs.delete();
-  const expThin = rawThin.offset(DEFAULT_JOINT_FILLET_MM, 'Round', 1.0, 16);
-  rawThin.delete();
-  const thinRaw = expThin.offset(-DEFAULT_JOINT_FILLET_MM, 'Round', 1.0, 16);
-  expThin.delete();
-  // Guarantee no fillet or artwork protrudes below the crown mating plane (y = 0)
-  // onto the flat face of the headband clip.
-  const clipRect = CrossSection.square([2000, 1000], true).translate([0, 500]);
-  const thinClipped = thinRaw.intersect(clipRect);
-  thinRaw.delete();
-  clipRect.delete();
-  const thinCross = thinClipped.simplify(0.01);
-  thinClipped.delete();
-
-  const { plugSolid, plugBase2D } = buildTaperedDovetailPlug(wasm, bandH, params.clearanceMm);
-
-  const daisySolid = fullDaisy.extrude(topperH);
-  const centerSolid = centerCross.extrude(0.9).translate([0, 0, topperH]);
-  const saddleSolid = saddleCross.extrude(topperH);
-  const springSolid = thinCross.extrude(springH);
-
-  let topperSolid = plugSolid.add(saddleSolid);
-  plugSolid.delete();
-  saddleSolid.delete();
-  for (const part of [daisySolid, centerSolid, springSolid]) {
-    const next = topperSolid.add(part);
-    topperSolid.delete();
-    part.delete();
-    topperSolid = next;
-  }
-
-  const topperFootprint = thinCross.add(plugBase2D);
-  thinCross.delete();
-  plugBase2D.delete();
-  saddleCross.delete();
-  fullDaisy.delete();
-  baseThick.delete();
-
-  return { topperSolid, topperFootprint, topperInlay: centerCross };
+  topSurf: Point2D,
+  options: SaddleSpringOptions = {},
+): CrossSection {
+  const {
+    startX = 0,
+    startY = 2.2,
+    swingMm = DEFAULT_SPRING_SWING_MM,
+    flipSign = 1,
+    ...springOpts
+  } = options;
+  const botSurf: Point2D = [startX, startY];
+  const dx = topSurf[0] - botSurf[0];
+  const dy = topSurf[1] - botSurf[1];
+  const len = Math.hypot(dx, dy) || 1;
+  const u: Point2D = [dx / len, dy / len];
+  return buildFullSegmentZSpring(wasm, botSurf, topSurf, u, swingMm, flipSign, springOpts);
 }
-
-export function buildHeadbandExampleManifolds(
-  wasm: ManifoldToplevel,
-  params: HeadbandExampleParams,
-): ComposedHeadbandResult {
-  return composeModularHeadband(wasm, params, (w) => buildSingleSpringDaisyTopper(w, params), -8);
-}
-
-export function buildHeadbandExampleGeometry(
-  wasm: ManifoldToplevel,
-  params: HeadbandExampleParams,
-): BufferGeometry {
-  const { headbandPart, topperPart, headbandCross, topperCross, topperInlayCross } =
-    buildHeadbandExampleManifolds(wasm, params);
-  headbandCross.delete();
-  topperCross.delete();
-  topperInlayCross?.delete();
-  const combined = headbandPart.add(topperPart);
-  headbandPart.delete();
-  topperPart.delete();
-  const geom = manifoldToBufferGeometry(combined, HEADBAND_COLOR);
-  combined.delete();
-  return geom;
-}
-
-export function drawHeadbandExamplePreview2D(
-  ctx: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-  params: HeadbandExampleParams,
-): void {
-  drawHeadbandPreview2D(
-    ctx,
-    width,
-    height,
-    'Headband Example',
-    params.assembled,
-    params.clearanceMm,
-    (wasm) => buildHeadbandExampleManifolds(wasm, params),
-  );
-}
-
-/** Builder for the built-in modular headband example (`headband` plugin). */
-export const headbandExample3dBuilder = {
-  buildObjects(params: HeadbandExampleParams, wireframe: boolean): Object3D[] {
-    const wasm = getLoadedManifold();
-    if (!wasm) return [];
-    const { headbandPart, topperPart, headbandCross, topperCross, topperInlayCross } =
-      buildHeadbandExampleManifolds(wasm, params);
-    headbandCross.delete();
-    topperCross.delete();
-    topperInlayCross?.delete();
-
-    const bandMesh = createPrintMesh(
-      manifoldToBufferGeometry(headbandPart, HEADBAND_COLOR),
-      wireframe,
-      false,
-    );
-    const topperMesh = createPrintMesh(
-      manifoldToBufferGeometry(topperPart, TOPPER_COLOR),
-      wireframe,
-      false,
-    );
-    headbandPart.delete();
-    topperPart.delete();
-    return [bandMesh, topperMesh];
-  },
-  buildSTLGeometry(params: HeadbandExampleParams): STLResult | null {
-    const wasm = getLoadedManifold();
-    if (!wasm) return null;
-    return {
-      geometry: buildHeadbandExampleGeometry(wasm, params),
-      filenamePrefix: `headband-example${params.assembled ? '-assembled' : '-plate'}`,
-      header: 'Modular Headband Example (mm)',
-    };
-  },
-};

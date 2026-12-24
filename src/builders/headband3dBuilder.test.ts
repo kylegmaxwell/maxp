@@ -3,12 +3,14 @@ import { getManifold } from '../utils/manifold';
 import { geometryToBinarySTL } from '../utils/stl';
 import { BUILD_PLATE_SIZE_MM } from '../views/printableScene';
 import {
-  buildHeadbandExampleGeometry,
-  buildHeadbandExampleManifolds,
   buildTopperSaddleCrossSection,
   SOCKET_HALF_NECK_MM,
-  type HeadbandExampleParams,
 } from './headband3dBuilder';
+import {
+  buildHeadbandExampleGeometry,
+  buildHeadbandExampleManifolds,
+  type HeadbandExampleParams,
+} from './headbandExample3dBuilder';
 
 const DEFAULT_PARAMS: HeadbandExampleParams = {
   headbandWidthMm: 138,
