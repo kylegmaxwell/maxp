@@ -65,7 +65,7 @@ function buildSingleSpringDaisyTopper(
   daisyCross!.delete();
 
   const saddleCross = buildTopperSaddleCrossSection(wasm);
-  const springCs = buildSpringFromSaddle(wasm, [0, params.springLengthMm]);
+  const springCs = buildSpringFromSaddle(wasm, 0.5, [0, params.springLengthMm]);
 
   const baseThick = saddleCross.add(fullDaisy);
   const rawThin = baseThick.add(springCs);

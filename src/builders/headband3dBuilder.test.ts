@@ -3,6 +3,7 @@ import { getManifold } from '../utils/manifold';
 import { geometryToBinarySTL } from '../utils/stl';
 import { BUILD_PLATE_SIZE_MM } from '../views/printableScene';
 import {
+  buildSpringFromSaddle,
   buildTopperSaddleCrossSection,
   SOCKET_HALF_NECK_MM,
 } from './headband3dBuilder';
@@ -93,6 +94,17 @@ describe('headband3dBuilder', () => {
     expect(bounds.min[1]).toBeGreaterThanOrEqual(0);
     expect(bounds.min[0]).toBeGreaterThanOrEqual(-SOCKET_HALF_NECK_MM);
     expect(bounds.max[0]).toBeLessThanOrEqual(SOCKET_HALF_NECK_MM);
+  });
+
+  it('centers the default saddle spring symmetrically around x = 0', async () => {
+    const wasm = await getManifold();
+    const spring = buildSpringFromSaddle(wasm, 0.5, [0, 26]);
+    const bounds = spring.bounds();
+    spring.delete();
+
+    expect(bounds.min[0]).toBeLessThan(0);
+    expect(bounds.max[0]).toBeGreaterThan(0);
+    expect(Math.abs(bounds.min[0] + bounds.max[0])).toBeLessThan(0.05);
   });
 
   it('keeps the topper a single solid piece even at maximum clearance', async () => {

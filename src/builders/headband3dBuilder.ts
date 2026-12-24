@@ -522,12 +522,14 @@ export function buildFullSegmentZSpring(
     botSurf[1] + u[1] * (rootClearMm + s) + py * r,
   ];
 
-  const controlPts: Point2D[] = [pEmbedBot];
-  for (let k = 0; k <= segments; k++) {
-    const r = k % 2 === 0 ? 0 : flipSign * fullW;
+  const controlPts: Point2D[] = [pEmbedBot, railPoint(0, 0)];
+  const halfW = fullW / 2;
+  for (let k = 1; k < segments; k++) {
+    const r = (k % 2 === 1 ? 1 : -1) * flipSign * halfW;
     const s = (zHeight * k) / segments;
     controlPts.push(railPoint(r, s));
   }
+  controlPts.push(railPoint(0, zHeight));
   controlPts.push(pEmbedTop);
 
   const rounded = roundPolylineCorners(controlPts, turnRadiusMm, 10);
@@ -668,36 +670,43 @@ export function drawHeadbandPreview2D(
 }
 
 export interface SaddleSpringOptions extends ZSpringOptions {
-  /** Horizontal offset on the saddle (`[-SOCKET_HALF_NECK_MM, +SOCKET_HALF_NECK_MM]`). Defaults to `0`. */
-  startX?: number;
   /** Y anchor inside the saddle (which spans `y = 0..2.8`). Defaults to `2.2`. */
   startY?: number;
-  /** Lateral swing width of the zig-zag. Defaults to `DEFAULT_SPRING_SWING_MM`. */
+  /** Peak-to-peak lateral swing width of the zig-zag, centered on the spring axis. Defaults to `DEFAULT_SPRING_SWING_MM`. */
   swingMm?: number;
   /** Which side the first zig-zag segment swings toward. Defaults to `1`. */
   flipSign?: 1 | -1;
 }
 
 /**
- * Build a Z-spring anchored on the standard topper saddle (`buildTopperSaddleCrossSection`)
- * and extending to `topSurf`. Works for single centered springs or multiple splayed/angled springs.
+ * Build a Z-spring from a parametric position `saddleT` (`0` = left edge, `0.5` = center,
+ * `1` = right edge) on the standard saddle to a 2D point `topSurf` on the artwork.
  */
 export function buildSpringFromSaddle(
   wasm: ManifoldToplevel,
+  saddleT: number,
   topSurf: Point2D,
   options: SaddleSpringOptions = {},
 ): CrossSection {
   const {
-    startX = 0,
     startY = 2.2,
     swingMm = DEFAULT_SPRING_SWING_MM,
     flipSign = 1,
+    widthMm = DEFAULT_SPRING_WIDTH_MM,
     ...springOpts
   } = options;
-  const botSurf: Point2D = [startX, startY];
+
+  const clampedT = Math.max(0, Math.min(1, saddleT));
+  const halfSpan = SOCKET_HALF_NECK_MM - widthMm / 2;
+  const botSurf: Point2D = [(clampedT * 2 - 1) * halfSpan, startY];
+
   const dx = topSurf[0] - botSurf[0];
   const dy = topSurf[1] - botSurf[1];
   const len = Math.hypot(dx, dy) || 1;
   const u: Point2D = [dx / len, dy / len];
-  return buildFullSegmentZSpring(wasm, botSurf, topSurf, u, swingMm, flipSign, springOpts);
+
+  return buildFullSegmentZSpring(wasm, botSurf, topSurf, u, swingMm, flipSign, {
+    widthMm,
+    ...springOpts,
+  });
 }
