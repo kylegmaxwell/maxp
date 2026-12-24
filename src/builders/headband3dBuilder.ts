@@ -284,8 +284,8 @@ export function buildLobedDovetailCrossSection(
   const core = new CrossSection(
     [
       [
-        [-SOCKET_HALF_NECK_MM, 0.2],
-        [SOCKET_HALF_NECK_MM, 0.2],
+        [-SOCKET_HALF_NECK_MM, 0.4],
+        [SOCKET_HALF_NECK_MM, 0.4],
         [SOCKET_HALF_NECK_MM, -SOCKET_THROAT_MM],
         [lobeCenterX, -SOCKET_THROAT_MM],
         [lobeCenterX, -SOCKET_DEPTH_MM],
@@ -339,18 +339,27 @@ export function buildLobedDovetailCrossSection(
 }
 
 /**
- * Build the slim curved saddle bar sitting flush with the dovetail neck (`±SOCKET_HALF_NECK_MM`).
+ * Build the flat-bottom saddle bar sitting flush on the crown mating plane (`y >= 0`)
+ * and strictly inside the dovetail neck width (`±SOCKET_HALF_NECK_MM`), with zero
+ * overflow bumps below `y = 0` or past the sides of the mechanism top.
  */
 export function buildTopperSaddleCrossSection(wasm: ManifoldToplevel): CrossSection {
-  const saddleHalfW = SOCKET_HALF_NECK_MM;
-  const saddlePts: Point2D[] = [];
-  for (let i = 0; i <= 16; i++) {
-    const t = -1 + (2 * i) / 16;
-    const sx = t * saddleHalfW;
-    const sy = 1.4 - 0.3 * t * t;
-    saddlePts.push([sx, sy]);
-  }
-  return new wasm.CrossSection([polylineToRibbon(saddlePts, 1.5, 8)], 'NonZero');
+  const halfW = SOCKET_HALF_NECK_MM;
+  const saddleH = 2.8;
+  const chamfer = 0.5;
+  return new wasm.CrossSection(
+    [
+      [
+        [-halfW, 0],
+        [halfW, 0],
+        [halfW, saddleH - chamfer],
+        [halfW - chamfer, saddleH],
+        [-halfW + chamfer, saddleH],
+        [-halfW, saddleH - chamfer],
+      ],
+    ],
+    'NonZero',
+  );
 }
 
 /**
@@ -729,8 +738,14 @@ function buildSingleSpringDaisyTopper(
   rawThin.delete();
   const thinRaw = expThin.offset(-DEFAULT_JOINT_FILLET_MM, 'Round', 1.0, 16);
   expThin.delete();
-  const thinCross = thinRaw.simplify(0.01);
+  // Guarantee no fillet or artwork protrudes below the crown mating plane (y = 0)
+  // onto the flat face of the headband clip.
+  const clipRect = CrossSection.square([2000, 1000], true).translate([0, 500]);
+  const thinClipped = thinRaw.intersect(clipRect);
   thinRaw.delete();
+  clipRect.delete();
+  const thinCross = thinClipped.simplify(0.01);
+  thinClipped.delete();
 
   const { plugSolid, plugBase2D } = buildTaperedDovetailPlug(wasm, bandH, params.clearanceMm);
 

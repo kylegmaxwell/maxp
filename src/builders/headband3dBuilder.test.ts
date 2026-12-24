@@ -5,6 +5,8 @@ import { BUILD_PLATE_SIZE_MM } from '../views/printableScene';
 import {
   buildHeadbandExampleGeometry,
   buildHeadbandExampleManifolds,
+  buildTopperSaddleCrossSection,
+  SOCKET_HALF_NECK_MM,
   type HeadbandExampleParams,
 } from './headband3dBuilder';
 
@@ -78,6 +80,37 @@ describe('headband3dBuilder', () => {
     expect(stl.byteLength).toBe(84 + numTris * 50);
 
     geom.dispose();
+  });
+
+  it('keeps the topper saddle flush with y >= 0 and within the dovetail neck width', async () => {
+    const wasm = await getManifold();
+    const saddle = buildTopperSaddleCrossSection(wasm);
+    const bounds = saddle.bounds();
+    saddle.delete();
+
+    expect(bounds.min[1]).toBeGreaterThanOrEqual(0);
+    expect(bounds.min[0]).toBeGreaterThanOrEqual(-SOCKET_HALF_NECK_MM);
+    expect(bounds.max[0]).toBeLessThanOrEqual(SOCKET_HALF_NECK_MM);
+  });
+
+  it('keeps the topper a single solid piece even at maximum clearance', async () => {
+    const wasm = await getManifold();
+    const { headbandPart, topperPart, headbandCross, topperCross, topperInlayCross } =
+      buildHeadbandExampleManifolds(wasm, { ...DEFAULT_PARAMS, clearanceMm: 0.6, assembled: true });
+
+    const pieces = topperPart.decompose();
+    expect(pieces.length).toBe(1);
+    for (const p of pieces) p.delete();
+
+    const overlap = headbandCross.intersect(topperCross);
+    expect(overlap.isEmpty()).toBe(true);
+    overlap.delete();
+
+    headbandPart.delete();
+    topperPart.delete();
+    headbandCross.delete();
+    topperCross.delete();
+    topperInlayCross?.delete();
   });
 
   it('builds cleanly in assembled preview mode', async () => {
