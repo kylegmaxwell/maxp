@@ -19,7 +19,8 @@ import { GridView } from './views/gridView';
 import { LevelView } from './views/levelView';
 import { ParticleView } from './views/particleView';
 import { LineTraceView, PathView, pixelToComplex } from './views/pathView';
-import { PrintableScene } from './views/printableScene';
+import { load, save } from './storage';
+import { PrintableScene, type CameraState } from './views/printableScene';
 import type { Renderable } from './views/renderable';
 
 // Values controlled by the GUI
@@ -42,6 +43,31 @@ const pluginParams = new Map<string, ModelParams>(
   MODEL_PLUGINS.map((plugin) => [plugin.id, createDefaultPluginParams(plugin)]),
 );
 const allModes = [...FRACTAL_MODES, ...MODEL_PLUGINS.map((plugin) => plugin.id)];
+
+function isValidVec3(v: unknown): v is [number, number, number] {
+  return (
+    Array.isArray(v) &&
+    v.length === 3 &&
+    v.every((n) => typeof n === 'number' && Number.isFinite(n))
+  );
+}
+
+const savedMode = load<string>('mode');
+if (savedMode && allModes.includes(savedMode)) {
+  params.mode = savedMode;
+}
+
+const savedCamera = load<CameraState>('camera');
+if (savedCamera && isValidVec3(savedCamera.position) && isValidVec3(savedCamera.target)) {
+  if (typeof savedCamera.ortho === 'boolean') {
+    params.ortho = savedCamera.ortho;
+  }
+  printableScene.setCameraState(savedCamera);
+}
+
+printableScene.controls.addEventListener('end', () => {
+  save('camera', printableScene.getCameraState());
+});
 // Offscreen buffer holding the latest base fractal render so dragging the trace
 // overlay composites at 60fps without re-running the underlying simulation.
 const baseCanvas = document.createElement('canvas');
@@ -274,6 +300,7 @@ gui.domElement.style.right = 'auto';
 gui.domElement.style.transform = 'translateX(-50%)';
 gui.close();
 gui.add(params, 'mode', allModes).onChange(() => {
+  save('mode', params.mode);
   syncGuiVisibility();
   rebuild();
 });
@@ -308,6 +335,21 @@ const clearTraceController = gui.add(
 );
 
 const folder3d = gui.addFolder('3D');
+folder3d.add(
+  {
+    resetCamera: () => {
+      printableScene.resetCamera();
+      save('camera', printableScene.getCameraState());
+    },
+  },
+  'resetCamera',
+);
+folder3d
+  .add(params, 'ortho')
+  .onChange((on: boolean) => {
+    printableScene.setOrtho(on);
+    save('camera', printableScene.getCameraState());
+  });
 const wireframeController = folder3d
   .add(params, 'wireframe')
   .onChange((on: boolean) => printableScene.setWireframe(on));

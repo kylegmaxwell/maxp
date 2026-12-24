@@ -15,6 +15,7 @@ import {
   Mesh,
   MeshPhysicalMaterial,
   Object3D,
+  OrthographicCamera,
   PCFSoftShadowMap,
   PerspectiveCamera,
   PMREMGenerator,
@@ -172,6 +173,13 @@ export function createReferenceAxes(): Group {
   return group;
 }
 
+export interface CameraState {
+  position: [number, number, number];
+  target: [number, number, number];
+  ortho?: boolean;
+  zoom?: number;
+}
+
 /**
  * Stateful Three.js 3D print scene: owns the static base scene (camera, renderer,
  * orbit controls, lighting, and metric `180 x 180 mm` build plate) and caches
@@ -179,7 +187,12 @@ export function createReferenceAxes(): Group {
  */
 export class PrintableScene {
   readonly scene: Scene;
-  readonly camera: PerspectiveCamera;
+  camera: PerspectiveCamera | OrthographicCamera;
+  private readonly perspCamera: PerspectiveCamera;
+  private readonly orthoCamera: OrthographicCamera;
+  private aspect = 1;
+  private orthoHeight = 200;
+  private isOrtho = false;
   readonly renderer: WebGLRenderer;
   readonly controls: OrbitControls;
   readonly contentGroup: Group;
@@ -191,9 +204,15 @@ export class PrintableScene {
     this.scene = new Scene();
     this.scene.background = new Color(0x14161c);
 
-    this.camera = new PerspectiveCamera(45, 1, 1, 2000);
-    this.camera.up.set(0, 0, 1);
-    this.camera.position.set(145, -185, 135);
+    this.perspCamera = new PerspectiveCamera(45, 1, 1, 2000);
+    this.perspCamera.up.set(0, 0, 1);
+    this.perspCamera.position.set(145, -185, 135);
+
+    this.orthoCamera = new OrthographicCamera(-100, 100, 100, -100, -2000, 2000);
+    this.orthoCamera.up.set(0, 0, 1);
+    this.orthoCamera.position.copy(this.perspCamera.position);
+
+    this.camera = this.perspCamera;
 
     this.renderer = new WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -205,7 +224,9 @@ export class PrintableScene {
     pmrem.dispose();
 
     this.controls = new OrbitControls(this.camera, canvas);
-    this.controls.target.set(0, 0, 10);
+    this.controls.target.set(0, 0, 0);
+    this.controls.zoomSpeed = 2.5;
+    this.controls.zoomToCursor = true;
     this.controls.update();
     this.controls.addEventListener('change', () => this.render());
 
@@ -232,11 +253,95 @@ export class PrintableScene {
     this.scene.add(this.contentGroup);
   }
 
+  /** Update the orthographic camera frustum from `orthoHeight` and `aspect`. */
+  private updateOrthoFrustum(): void {
+    const halfH = this.orthoHeight / 2;
+    const halfW = halfH * this.aspect;
+    this.orthoCamera.left = -halfW;
+    this.orthoCamera.right = halfW;
+    this.orthoCamera.top = halfH;
+    this.orthoCamera.bottom = -halfH;
+    this.orthoCamera.updateProjectionMatrix();
+  }
+
+  /** Switch between perspective and orthographic cameras while preserving framing and pivot. */
+  setOrtho(ortho: boolean): void {
+    if (ortho === this.isOrtho) return;
+    const target = this.controls.target;
+    const pos = this.camera.position;
+    const tanHalfFov = Math.tan(((this.perspCamera.fov * Math.PI) / 180) / 2);
+
+    if (ortho) {
+      const dist = pos.distanceTo(target);
+      this.orthoHeight = Math.max(10, 2 * dist * tanHalfFov);
+      this.orthoCamera.position.copy(pos);
+      this.orthoCamera.zoom = 1;
+      this.updateOrthoFrustum();
+      this.camera = this.orthoCamera;
+    } else {
+      const visibleH = this.orthoHeight / Math.max(0.01, this.orthoCamera.zoom);
+      const newDist = Math.max(10, visibleH / (2 * tanHalfFov));
+      const dir = pos.clone().sub(target).normalize();
+      if (dir.lengthSq() === 0) dir.set(0, -1, 1).normalize();
+      this.perspCamera.position.copy(target).addScaledVector(dir, newDist);
+      this.perspCamera.aspect = this.aspect;
+      this.perspCamera.updateProjectionMatrix();
+      this.camera = this.perspCamera;
+    }
+
+    this.isOrtho = ortho;
+    this.controls.object = this.camera;
+    this.controls.update();
+    this.render();
+  }
+
+  /** Snapshot the current camera position, orbit target, projection mode, and zoom. */
+  getCameraState(): CameraState {
+    return {
+      position: [this.camera.position.x, this.camera.position.y, this.camera.position.z],
+      target: [this.controls.target.x, this.controls.target.y, this.controls.target.z],
+      ortho: this.isOrtho,
+      zoom: this.isOrtho ? this.orthoCamera.zoom : undefined,
+    };
+  }
+
+  /** Restore a previously saved camera position, orbit target, and optional ortho mode. */
+  setCameraState(state: CameraState): void {
+    if (typeof state.ortho === 'boolean' && state.ortho !== this.isOrtho) {
+      this.setOrtho(state.ortho);
+    }
+    this.camera.position.set(state.position[0], state.position[1], state.position[2]);
+    this.controls.target.set(state.target[0], state.target[1], state.target[2]);
+    if (this.isOrtho && typeof state.zoom === 'number' && Number.isFinite(state.zoom)) {
+      this.orthoCamera.zoom = Math.max(0.05, state.zoom);
+      this.updateOrthoFrustum();
+    }
+    this.controls.update();
+    this.render();
+  }
+
+  /** Reset camera and orbit pivot back to the center of the build plate. */
+  resetCamera(): void {
+    this.camera.position.set(145, -185, 135);
+    this.controls.target.set(0, 0, 0);
+    if (this.isOrtho) {
+      const dist = this.camera.position.length();
+      const tanHalfFov = Math.tan(((this.perspCamera.fov * Math.PI) / 180) / 2);
+      this.orthoHeight = Math.max(10, 2 * dist * tanHalfFov);
+      this.orthoCamera.zoom = 1;
+      this.updateOrthoFrustum();
+    }
+    this.controls.update();
+    this.render();
+  }
+
   /** Resize the 3D viewport and update the camera aspect ratio. */
   setSize(width: number, height: number): void {
+    this.aspect = width / Math.max(1, height);
     this.renderer.setSize(width, height);
-    this.camera.aspect = width / Math.max(1, height);
-    this.camera.updateProjectionMatrix();
+    this.perspCamera.aspect = this.aspect;
+    this.perspCamera.updateProjectionMatrix();
+    this.updateOrthoFrustum();
     this.render();
   }
 

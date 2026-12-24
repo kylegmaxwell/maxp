@@ -16,6 +16,7 @@ export const MAX_ITER = 500;
 export interface AppParams {
   mode: string;
   wireframe: boolean;
+  ortho: boolean;
   frontFace: boolean;
   peel: number;
   iter: number;
@@ -30,6 +31,7 @@ export interface AppParams {
 export const DEFAULT_PARAMS: AppParams = {
   mode: 'clip',
   wireframe: false,
+  ortho: false,
   frontFace: false,
   peel: 0,
   iter: 90,
