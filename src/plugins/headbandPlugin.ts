@@ -6,7 +6,7 @@ import {
 import { defineModelPlugin, type ModelParams } from './modelPlugin';
 
 export const headbandPlugin = defineModelPlugin<HeadbandExampleParams & ModelParams>({
-  id: 'headband',
+  id: 'headband-daisy',
   label: 'Headband (Daisy)',
   params: [
     { key: 'assembled', label: 'assembled preview', type: 'boolean', default: false },

@@ -35,5 +35,5 @@ The 3D viewport (`Curve3DView`) supports two `view3d` modes:
 
 Static 3D models are registered through `ModelPlugin` (`src/plugins/modelPlugin.ts`) and collected in `src/plugins/registry.ts`:
 - Built-in models (`lid`, `clip`) live in `src/plugins/` (`lidPlugin.ts`, `clipPlugin.ts`) and are registered in `src/plugins/registry.ts`.
-- Local models placed at `projects/<name>/index.ts` (git-ignored) are auto-discovered via Vite's `import.meta.glob` and automatically added to the mode dropdown, `3D` GUI folders/controls, 2D preview canvas, and STL export. When `projects/` is absent, discovery resolves to an empty set.
+- Local models placed at `local/<name>/index.ts` (git-ignored) are auto-discovered via Vite's `import.meta.glob` and automatically added to the mode dropdown, `3D` GUI folders/controls, 2D preview canvas, and STL export. When `projects/` is absent, discovery resolves to an empty set.
 - Export a `defineModelPlugin(...)` as `default` (or named `plugin`) with `id`, `label`, `params`, `buildObjects`, and optional `drawPreview2D`, `buildSTLGeometry`, and `contentKey`.

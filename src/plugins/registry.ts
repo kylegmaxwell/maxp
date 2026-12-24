@@ -8,9 +8,9 @@ type PluginModule = {
   plugin?: ModelPlugin<any>;
 };
 
-// Auto-discover git-ignored local model projects at projects/<name>/index.ts.
-// When projects/ does not exist (e.g. clean clone or CI), this resolves to {}.
-const localModules = import.meta.glob<PluginModule>('../../projects/*/index.ts', {
+// Auto-discover git-ignored local model plugins at local/<name>/index.ts.
+// When local/ does not exist (e.g. clean clone or CI), this resolves to {}.
+const localModules = import.meta.glob<PluginModule>('../../local/*/index.ts', {
   eager: true,
 });
 
@@ -18,7 +18,7 @@ const localPlugins: ModelPlugin<ModelParams>[] = Object.values(localModules)
   .map((mod) => mod.default ?? mod.plugin)
   .filter((plugin): plugin is ModelPlugin<ModelParams> => Boolean(plugin));
 
-/** All registered static 3D model plugins (built-in + local projects/). */
+/** All registered static 3D model plugins (built-in + local/). */
 export const MODEL_PLUGINS: readonly ModelPlugin<ModelParams>[] = [
   lidPlugin as unknown as ModelPlugin<ModelParams>,
   clipPlugin as unknown as ModelPlugin<ModelParams>,

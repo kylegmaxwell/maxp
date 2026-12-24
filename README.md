@@ -23,7 +23,7 @@ npm run dev
 
 - `index.html`: Vite entry page
 - `src/`: application source (`main.ts` is the entry)
-- `projects/`: optional git-ignored local model plugins (`projects/<name>/index.ts`, auto-discovered at build/dev time)
+- `local/`: optional git-ignored local model plugins (`local/<name>/index.ts`, auto-discovered at build/dev time)
 - `vite.config.ts`: build config (`base: '/maxp/'` for GitHub Pages)
 
 ## Other files
